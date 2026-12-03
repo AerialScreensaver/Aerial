@@ -122,15 +122,15 @@ final class PlaybackSelectorModel: ObservableObject {
     var summaryText: String {
         if selectedCategory == .favorites {
             let count = PrefsVideos.favorites.count
-            return count == 1 ? "1 video" : "\(count) videos"
+            return count == 1 ? String(localized: "1 video") : String(localized: "\(count) videos")
         }
         if selectedCategory == .liveFeeds {
             let count = VideoList.instance.videos.filter { $0.isLive }.count
-            return count == 1 ? "1 feed" : "\(count) feeds"
+            return count == 1 ? String(localized: "1 feed") : String(localized: "\(count) feeds")
         }
         if sources.isEmpty { return "" }
         let selected = sources.filter { selectedItems.contains(modePrefix + $0) }
-        if selected.isEmpty || selected.count == sources.count { return "All" }
+        if selected.isEmpty || selected.count == sources.count { return String(localized: "All") }
         return selected.joined(separator: ", ")
     }
 

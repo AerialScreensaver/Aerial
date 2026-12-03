@@ -24,7 +24,7 @@ private struct LocationOverlayContent: View {
     @ObservedObject var state: OverlayState
 
     var body: some View {
-        let text = state.locationText ?? (state.isPreview ? "San Francisco, California" : "Location")
+        let text = state.locationText ?? (state.isPreview ? String(localized: "San Francisco, California") : String(localized: "Location"))
 
         if state.locationVisible || state.isPreview {
             Text(text)

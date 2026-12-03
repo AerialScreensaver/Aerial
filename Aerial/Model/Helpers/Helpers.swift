@@ -8,7 +8,7 @@
 import Cocoa
 
 struct Helpers {
-    static func showErrorAlert(question: String, text: String, button: String = "OK") {
+    static func showErrorAlert(question: String, text: String, button: String = String(localized: "OK")) {
         let alert = NSAlert()
         alert.messageText = question
         alert.informativeText = text
@@ -18,7 +18,7 @@ struct Helpers {
         alert.runModal()
     }
     
-    static func showAlert(question: String, text: String, button1: String = "OK", button2: String = "Cancel") -> Bool {
+    static func showAlert(question: String, text: String, button1: String = String(localized: "OK"), button2: String = String(localized: "Cancel")) -> Bool {
         let alert = NSAlert()
         alert.messageText = question
         alert.informativeText = text

@@ -88,8 +88,8 @@ struct LiveFeedsContentView: View {
     private var header: some View {
         ContentHeader(
             icon: "dot.radiowaves.left.and.right",
-            title: "Live Feeds",
-            description: "Add live streams from local cameras, YouTube, or any HLS URL."
+            title: String(localized: "Live Feeds"),
+            description: String(localized: "Add live streams from local cameras, YouTube, or any HLS URL.")
         ) {
             PlayViewButton(state: state)
             Button {
@@ -183,7 +183,7 @@ struct LiveFeedsContentView: View {
             Button {
                 reloadFeed(feed)
             } label: {
-                Label(feed.kind == .youtube ? "Re-resolve Stream" : "Restart Transmuxer",
+                Label(feed.kind == .youtube ? String(localized: "Re-resolve Stream") : String(localized: "Restart Transmuxer"),
                       systemImage: "arrow.clockwise")
             }
         }
@@ -307,12 +307,12 @@ private struct LiveFeedRow: View {
                 .help("Preview stream")
                 if feed.kind != .hls {
                     Button(action: onReload) {
-                        Label(feed.kind == .youtube ? "Re-resolve" : "Restart",
+                        Label(feed.kind == .youtube ? String(localized: "Re-resolve") : String(localized: "Restart"),
                               systemImage: "arrow.clockwise")
                     }
                     .help(feed.kind == .youtube
-                          ? "Re-resolve via yt-dlp"
-                          : "Restart ffmpeg transmuxer")
+                          ? String(localized: "Re-resolve via yt-dlp")
+                          : String(localized: "Restart ffmpeg transmuxer"))
                 }
                 Button(action: onEdit) {
                     Label("Edit", systemImage: "pencil")
@@ -380,23 +380,23 @@ private struct LiveFeedRow: View {
             if feed.kind == .rtsp {
                 // The feed stays in its playlists; the stream is started
                 // again whenever the wallpaper next asks for it.
-                return "Can't reach this stream: \(error) It is tried again when its turn comes."
+                return String(localized: "Can't reach this stream: \(error) It is tried again when its turn comes.")
             }
             // YouTube: what to do about it, then when it is tried again.
             // yt-dlp's own message is in the tooltip (`issueDetail`).
-            let lead = feed.resolvedURL != nil ? "Last refresh failed." : "Can't resolve this stream."
+            let lead = feed.resolvedURL != nil ? String(localized: "Last refresh failed.") : String(localized: "Can't resolve this stream.")
             var text = "\(lead) \(LiveFeedResolver.hint(for: error))"
             if let failedAt = feed.lastResolveFailedAt {
                 let next = LiveFeedResolvePolicy.nextAutomaticRetry(lastFailedAt: failedAt,
                                                                    failureCount: feed.resolveFailureCount)
                 if next > Date() {
-                    text += " Next try at \(next.formatted(date: .omitted, time: .shortened))."
+                    text += String(localized: " Next try at \(next.formatted(date: .omitted, time: .shortened)).")
                 }
             }
             return text
         }
         if let playbackIssue {
-            let retry = retryAt.map { LiveFeedDownMessage.text(retryAt: $0) } ?? "Feed down, will retry shortly"
+            let retry = retryAt.map { LiveFeedDownMessage.text(retryAt: $0) } ?? String(localized: "Feed down, will retry shortly")
             return "\(retry) (\(playbackIssue))"
         }
         return nil
@@ -411,9 +411,9 @@ private struct LiveFeedRow: View {
     private var resolutionStatus: String {
         if let at = feed.resolvedAt {
             let formatter = RelativeDateTimeFormatter()
-            return "Resolved \(formatter.localizedString(for: at, relativeTo: Date()))"
+            return String(localized: "Resolved \(formatter.localizedString(for: at, relativeTo: Date()))")
         }
-        return "Not yet resolved"
+        return String(localized: "Not yet resolved")
     }
 }
 
@@ -445,7 +445,7 @@ private struct LiveFeedEditor: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: 16) {
-            Text(feed == nil ? "Add Live Feed" : "Edit Live Feed")
+            Text(feed == nil ? String(localized: "Add Live Feed") : String(localized: "Edit Live Feed"))
                 .font(.title3.bold())
 
             VStack(alignment: .leading, spacing: 6) {
@@ -484,7 +484,7 @@ private struct LiveFeedEditor: View {
             HStack {
                 Spacer()
                 Button("Cancel", action: onCancel)
-                Button(feed == nil ? "Add" : "Save") {
+                Button(feed == nil ? String(localized: "Add") : String(localized: "Save")) {
                     let id = feed?.id ?? UUID()
                     let addedAt = feed?.addedAt ?? Date()
                     let url = sourceURL.trimmingCharacters(in: .whitespacesAndNewlines)
@@ -529,7 +529,7 @@ private struct LiveFeedToolingSheet: View {
                     .font(.title)
                     .foregroundStyle(.yellow)
                 VStack(alignment: .leading, spacing: 4) {
-                    Text(kind == .youtube ? "yt-dlp is required" : "ffmpeg is required")
+                    Text(kind == .youtube ? String(localized: "yt-dlp is required") : String(localized: "ffmpeg is required"))
                         .font(.title3.bold())
                     Text(description)
                         .font(.callout)
@@ -579,13 +579,13 @@ private struct LiveFeedToolingSheet: View {
     private var description: String {
         let manager = LiveFeedsTooling.packageManagerName
         let note = LiveFeedsTooling.prefersMacPorts
-            ? " Homebrew no longer supports Intel Macs on macOS 27."
+            ? String(localized: " Homebrew no longer supports Intel Macs on macOS 27.")
             : ""
         switch kind {
         case .youtube:
-            return "YouTube live streams are resolved via the yt-dlp command-line tool. Install it via \(manager), then try again.\(note)"
+            return String(localized: "YouTube live streams are resolved via the yt-dlp command-line tool. Install it via \(manager), then try again.\(note)")
         case .rtsp:
-            return "RTSP streams are transmuxed via ffmpeg. Install it via \(manager).\(note) (Full RTSP playback support is coming in a later update.)"
+            return String(localized: "RTSP streams are transmuxed via ffmpeg. Install it via \(manager).\(note) (Full RTSP playback support is coming in a later update.)")
         case .hls:
             return ""
         }

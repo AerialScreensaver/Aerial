@@ -168,7 +168,9 @@ struct DashboardTransportControls: View {
     }
 
     private var pauseHelp: String {
-        (playbackManager.isPaused ? "Resume" : "Pause") + " — affects all displays"
+        playbackManager.isPaused
+            ? String(localized: "Resume — affects all displays")
+            : String(localized: "Pause — affects all displays")
     }
 }
 

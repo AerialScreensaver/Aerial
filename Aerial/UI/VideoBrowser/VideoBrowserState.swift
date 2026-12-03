@@ -433,12 +433,12 @@ class VideoBrowserState: ObservableObject {
 
     func timeModeName() -> String {
         switch PrefsTime.timeMode {
-        case .disabled: return "Disabled"
-        case .nightShift: return "Night Shift"
-        case .manual: return "Manual"
-        case .lightDarkMode: return "Light/Dark Mode"
-        case .coordinates: return "Coordinates"
-        case .locationService: return "Location Service"
+        case .disabled: return String(localized: "Disabled")
+        case .nightShift: return String(localized: "Night Shift")
+        case .manual: return String(localized: "Manual")
+        case .lightDarkMode: return String(localized: "Light/Dark Mode")
+        case .coordinates: return String(localized: "Coordinates")
+        case .locationService: return String(localized: "Location Service")
         }
     }
 

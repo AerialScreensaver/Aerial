@@ -7,6 +7,10 @@
 	objects = {
 
 /* Begin PBXBuildFile section */
+		F0L10N072F30000000000001 /* InfoPlist.xcstrings in Resources */ = {isa = PBXBuildFile; fileRef = F0L10N062F30000000000001 /* InfoPlist.xcstrings */; };
+		F0L10N052F30000000000001 /* InfoPlist.xcstrings in Resources */ = {isa = PBXBuildFile; fileRef = F0L10N042F30000000000001 /* InfoPlist.xcstrings */; };
+		F0L10N022F30000000000001 /* Localizable.xcstrings in Resources */ = {isa = PBXBuildFile; fileRef = F0L10N012F30000000000001 /* Localizable.xcstrings */; };
+		F0L10N032F30000000000001 /* Localizable.xcstrings in Resources */ = {isa = PBXBuildFile; fileRef = F0L10N012F30000000000001 /* Localizable.xcstrings */; };
 		03076A072505EF8E00CDF16C /* kofi1@2x.png in Resources */ = {isa = PBXBuildFile; fileRef = 03076A062505EF8E00CDF16C /* kofi1@2x.png */; };
 		031A3A6724D835B10011E738 /* InfoWindowController.swift in Sources */ = {isa = PBXBuildFile; fileRef = 031A3A6524D835B10011E738 /* InfoWindowController.swift */; };
 		0333115924D85CCA00E4622D /* String+version.swift in Sources */ = {isa = PBXBuildFile; fileRef = 0333115824D85CCA00E4622D /* String+version.swift */; };
@@ -469,6 +473,9 @@
 /* End PBXCopyFilesBuildPhase section */
 
 /* Begin PBXFileReference section */
+		F0L10N062F30000000000001 /* InfoPlist.xcstrings */ = {isa = PBXFileReference; lastKnownFileType = text.json.xcstrings; path = InfoPlist.xcstrings; sourceTree = "<group>"; };
+		F0L10N042F30000000000001 /* InfoPlist.xcstrings */ = {isa = PBXFileReference; lastKnownFileType = text.json.xcstrings; path = InfoPlist.xcstrings; sourceTree = "<group>"; };
+		F0L10N012F30000000000001 /* Localizable.xcstrings */ = {isa = PBXFileReference; lastKnownFileType = text.json.xcstrings; path = Localizable.xcstrings; sourceTree = "<group>"; };
 		03076A062505EF8E00CDF16C /* kofi1@2x.png */ = {isa = PBXFileReference; lastKnownFileType = image.png; path = "kofi1@2x.png"; sourceTree = "<group>"; };
 		031A3A6524D835B10011E738 /* InfoWindowController.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = InfoWindowController.swift; sourceTree = "<group>"; };
 		0333115824D85CCA00E4622D /* String+version.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = "String+version.swift"; sourceTree = "<group>"; };
@@ -868,6 +875,7 @@
 		F0RGE9E7AFF5EDBC29FC80C2 /* Aerial */ = {
 			isa = PBXGroup;
 			children = (
+				F0L10N042F30000000000001 /* InfoPlist.xcstrings */,
 				F0RG96065299974164545FA4 /* App */,
 				F0RG8509D026948570441BBA /* Model */,
 				F0RG97CA60AAE09FB0331358 /* Resources */,
@@ -1278,6 +1286,7 @@
 		F0RG688D56E0D32BA11F4251 /* WallpaperExtension */ = {
 			isa = PBXGroup;
 			children = (
+				F0L10N062F30000000000001 /* InfoPlist.xcstrings */,
 				F0RG2A065429FC9855CF7C90 /* Control */,
 				F0RG5639AC6C68FD56371F3C /* Diagnostics */,
 				F0MNB00D2F30000000000001 /* MenuBar */,
@@ -1382,6 +1391,7 @@
 		F0RG50D0D8DD11A959484CB8 /* Shared */ = {
 			isa = PBXGroup;
 			children = (
+				F0L10N012F30000000000001 /* Localizable.xcstrings */,
 				F0RG3F79E95229096FE6C993 /* Cache */,
 				F0RGB52BC9EDB6E0D726F109 /* Core */,
 				F0RG6DC56421EE7CDBFA14D6 /* Downloads */,
@@ -1733,6 +1743,7 @@
 			knownRegions = (
 				en,
 				Base,
+				"zh-Hans",
 			);
 			mainGroup = 03CE4F4C24CB0CA700494D32;
 			packageReferences = (
@@ -1773,6 +1784,8 @@
 				F01C6D612E9ABAB600C1CB73 /* Version.xcconfig in Resources */,
 				F067DB392F5B1ED900F2A59C /* Aerial-tahoe.icon in Resources */,
 				F0EXP00F2F30000000000001 /* expansions.json in Resources */,
+				F0L10N022F30000000000001 /* Localizable.xcstrings in Resources */,
+				F0L10N052F30000000000001 /* InfoPlist.xcstrings in Resources */,
 				F0MRP0022F30000000000001 /* mediaremote-adapter.pl in Resources */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;
@@ -1782,6 +1795,8 @@
 			buildActionMask = 2147483647;
 			files = (
 				F0WPX01E2F30000000000001 /* aerial-thumbnail.png in Resources */,
+				F0L10N032F30000000000001 /* Localizable.xcstrings in Resources */,
+				F0L10N072F30000000000001 /* InfoPlist.xcstrings in Resources */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};
@@ -2380,6 +2395,7 @@
 				MACOSX_DEPLOYMENT_TARGET = 26.0;
 				MARKETING_VERSION = 4.1.12test2;
 				PRODUCT_BUNDLE_IDENTIFIER = "com.glouel.Aerial-App";
+				SWIFT_EMIT_LOC_STRINGS = YES;
 				PRODUCT_NAME = "$(TARGET_NAME)";
 				PROVISIONING_PROFILE_SPECIFIER = "";
 				SWIFT_ACTIVE_COMPILATION_CONDITIONS = "$(inherited) COMPANION_APP";
@@ -2411,6 +2427,7 @@
 				MACOSX_DEPLOYMENT_TARGET = 26.0;
 				MARKETING_VERSION = 4.1.12test2;
 				PRODUCT_BUNDLE_IDENTIFIER = "com.glouel.Aerial-App";
+				SWIFT_EMIT_LOC_STRINGS = YES;
 				PRODUCT_NAME = "$(TARGET_NAME)";
 				PROVISIONING_PROFILE_SPECIFIER = "";
 				SWIFT_ACTIVE_COMPILATION_CONDITIONS = COMPANION_APP;

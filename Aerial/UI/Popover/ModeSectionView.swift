@@ -77,14 +77,14 @@ struct ModeSectionView: View {
 
     private var wallpaperButtonHelp: String {
         if !statusMonitor.isRunning {
-            return "Choose Aerial 4 in System Settings → Wallpaper to use the live wallpaper"
+            return String(localized: "Choose Aerial 4 in System Settings → Wallpaper to use the live wallpaper")
         }
-        return wallpaperPaused ? "Resume the animated wallpaper" : "Pause the wallpaper (static frame)"
+        return wallpaperPaused ? String(localized: "Resume the animated wallpaper") : String(localized: "Pause the wallpaper (static frame)")
     }
 
     private func modeLabel(
         icon: String,
-        title: String,
+        title: LocalizedStringKey,
         isActive: Bool = false,
         stopWhenActive: Bool = true
     ) -> some View {

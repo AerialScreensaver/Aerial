@@ -200,13 +200,13 @@ enum LiveFeedResolveHint: Equatable {
     func text(installCommand: String, upgradeCommand: String) -> String {
         switch self {
         case .botCheck:
-            return "YouTube is asking this Mac to sign in (bot check). It usually clears on its own; updating yt-dlp can help (\(upgradeCommand))."
+            return String(localized: "YouTube is asking this Mac to sign in (bot check). It usually clears on its own; updating yt-dlp can help (\(upgradeCommand)).")
         case .streamGone:
-            return "This stream is no longer available on YouTube. Check the link."
+            return String(localized: "This stream is no longer available on YouTube. Check the link.")
         case .toolMissing:
-            return "yt-dlp is missing. Install it with \(installCommand)."
+            return String(localized: "yt-dlp is missing. Install it with \(installCommand).")
         case .other:
-            return "yt-dlp failed. Updating it often fixes this (\(upgradeCommand))."
+            return String(localized: "yt-dlp failed. Updating it often fixes this (\(upgradeCommand)).")
         }
     }
 }
@@ -215,12 +215,12 @@ enum LiveFeedResolveHint: Equatable {
 /// listed (popover playlist, Live Feeds panel).
 enum LiveFeedDownMessage {
     static func text(retryAt: Date) -> String {
-        "Feed down, will retry at \(retryAt.formatted(date: .omitted, time: .shortened))"
+        String(localized: "Feed down, will retry at \(retryAt.formatted(date: .omitted, time: .shortened))")
     }
 
     /// Popover line for a YouTube feed that has no playable URL because
     /// its resolve keeps failing.
-    static let cannotResolve = "Can't resolve stream — check yt-dlp"
+    static let cannotResolve = String(localized: "Can't resolve stream — check yt-dlp")
 
     /// Retry times still ahead, from the extension's status (feed id →
     /// seconds since 1970).

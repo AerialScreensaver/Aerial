@@ -122,7 +122,7 @@ struct TimeOfDayOverrideView_Previews: PreviewProvider {
 /// the next time the clip starts.
 enum RotationOverride {
     static let options: [(degrees: Int, label: String)] = [
-        (0, "None"), (90, "90°"), (180, "180°"), (270, "270°"),
+        (0, String(localized: "None")), (90, "90°"), (180, "180°"), (270, "270°"),
     ]
 
     static func degrees(for video: AerialVideo) -> Int {

@@ -89,28 +89,28 @@ struct DashboardRecapStrip: View {
 
     private func orderTitle(for mode: PlaylistCycleMode) -> String {
         switch mode {
-        case .loop: return "Loop"
-        case .shuffle: return "Shuffle"
-        case .repeatOne: return "Loop One"
+        case .loop: return String(localized: "Loop")
+        case .shuffle: return String(localized: "Shuffle")
+        case .repeatOne: return String(localized: "Loop One")
         }
     }
 
     private func orderSubtitle(for mode: PlaylistCycleMode) -> String {
         switch mode {
-        case .loop: return "Same order"
-        case .shuffle: return "Random order"
-        case .repeatOne: return "Repeats current video"
+        case .loop: return String(localized: "Same order")
+        case .shuffle: return String(localized: "Random order")
+        case .repeatOne: return String(localized: "Repeats current video")
         }
     }
 
     private func orderHelp(for mode: PlaylistCycleMode) -> String {
         switch mode {
         case .loop:
-            return "Loop: replays the same order. Click to switch to shuffle."
+            return String(localized: "Loop: replays the same order. Click to switch to shuffle.")
         case .shuffle:
-            return "Shuffle: plays in a random order, reshuffled now and on each loop. Click to switch to loop one."
+            return String(localized: "Shuffle: plays in a random order, reshuffled now and on each loop. Click to switch to loop one.")
         case .repeatOne:
-            return "Loop One: keeps replaying the current video. Click to switch to loop."
+            return String(localized: "Loop One: keeps replaying the current video. Click to switch to loop.")
         }
     }
 }
@@ -121,7 +121,7 @@ struct DashboardRecapStrip: View {
 /// large content. Equal-width (`maxWidth: .infinity`) so the row stays
 /// balanced and readable.
 struct RecapCard<MenuContent: View, CardBody: View>: View {
-    let title: String
+    let title: LocalizedStringKey
     var showsMenu: Bool = true
     @ViewBuilder var menu: () -> MenuContent
     @ViewBuilder var content: () -> CardBody
@@ -207,12 +207,12 @@ struct TimeRecapCard: View {
                 let next = nextTimeSlice(slice)
                 HStack(spacing: 5) {
                     glyph(timeOfDayIcon(slice))
-                    Text(slice.capitalized).font(.system(size: 13, weight: .medium))
+                    Text(sliceDisplayName(slice)).font(.system(size: 13, weight: .medium))
                     Image(systemName: "arrow.right")
                         .font(.system(size: 10))
                         .foregroundColor(.secondary)
                     glyph(timeOfDayIcon(next))
-                    Text(next.capitalized).font(.system(size: 13, weight: .medium))
+                    Text(sliceDisplayName(next)).font(.system(size: 13, weight: .medium))
                 }
                 Text("at \(Self.timeFormatter.string(from: transition))")
                     .font(.system(size: 12))
@@ -234,13 +234,17 @@ struct TimeRecapCard: View {
         }
     }
 
-    private func stateLabel(_ text: String, color: Color, system: String) -> some View {
+    private func stateLabel(_ text: LocalizedStringKey, color: Color, system: String) -> some View {
         HStack(spacing: 6) {
             Image(systemName: system)
                 .foregroundColor(color)
                 .font(.system(size: 15))
             Text(text).font(.system(size: 17, weight: .semibold))
         }
+    }
+
+    private func sliceDisplayName(_ slice: String) -> String {
+        localizedTimeOfDay(slice)
     }
 
     private func glyph(_ system: String) -> some View {
@@ -276,13 +280,13 @@ struct DisplaysRecapCard: View {
         // display stays black at the next saver start.
         if total <= 1, PrefsDisplays.displayMode != .allDisplays,
            PrefsDisplays.effectiveSingleDisplayOverride == .dontPlay {
-            return "Saver: off (single display)"
+            return String(localized: "Saver: off (single display)")
         }
         switch PrefsDisplays.displayMode {
-        case .allDisplays:   return total <= 1 ? "Saver: all screens" : "Saver: all \(total) screens"
-        case .mainOnly:      return "Saver: main only"
-        case .secondaryOnly: return "Saver: secondaries"
-        case .selection:     return "Saver: custom (\(selectedDisplayCount) of \(total))"
+        case .allDisplays:   return total <= 1 ? String(localized: "Saver: all screens") : String(localized: "Saver: all \(total) screens")
+        case .mainOnly:      return String(localized: "Saver: main only")
+        case .secondaryOnly: return String(localized: "Saver: secondaries")
+        case .selection:     return String(localized: "Saver: custom (\(selectedDisplayCount) of \(total))")
         }
     }
 
@@ -350,7 +354,7 @@ struct CacheRecapCard: View {
             HStack(spacing: 12) {
                 ring
                 VStack(alignment: .leading, spacing: 4) {
-                    Text(loaded ? String(format: "%.1f GB", cacheGB) : "Calculating…")
+                    Text(loaded ? String(format: "%.1f GB", cacheGB) : String(localized: "Calculating…"))
                         .font(.system(size: 17, weight: .semibold))
                     Text(budgetLine)
                         .font(.system(size: 12))
@@ -384,20 +388,20 @@ struct CacheRecapCard: View {
     /// Second line: the budget, with the packs figure appended when there
     /// are any (they sit outside the budget, so never in the headline).
     private var budgetLine: String {
-        let budget = unlimited ? "Unlimited" : String(format: "of %.0f GB", limitGB)
+        let budget = unlimited ? String(localized: "Unlimited") : String(format: String(localized: "of %.0f GB"), limitGB)
         guard packsGB > 0.01 else { return budget }
-        return budget + String(format: " · packs %.1f GB", packsGB)
+        return budget + String(format: String(localized: " · packs %.1f GB"), packsGB)
     }
 
     /// Third line: how often cached videos are rotated, per the Cache settings.
     /// Replacement only runs while auto-download (cache management) is on.
     private var replacementText: String {
-        guard managementOn else { return "Auto-download off" }
+        guard managementOn else { return String(localized: "Auto-download off") }
         switch periodicity {
-        case .daily:   return "Replaced daily"
-        case .weekly:  return "Replaced weekly"
-        case .monthly: return "Replaced monthly"
-        case .never:   return "Never replaced"
+        case .daily:   return String(localized: "Replaced daily")
+        case .weekly:  return String(localized: "Replaced weekly")
+        case .monthly: return String(localized: "Replaced monthly")
+        case .never:   return String(localized: "Never replaced")
         }
     }
 

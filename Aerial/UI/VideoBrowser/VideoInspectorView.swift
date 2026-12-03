@@ -255,13 +255,13 @@ struct VideoInspectorView: View {
                     .frame(width: 70, alignment: .leading)
                 FormatBadge(format: effectiveFormat, variant: .current)
             }
-            infoRow("Duration", video.duration > 0 ? formatDuration(video.duration) : "Unknown")
+            infoRow("Duration", video.duration > 0 ? formatDuration(video.duration) : String(localized: "Unknown"))
             infoRow("Source", video.sourceFor(format: effectiveFormat).name)
             // My Videos shows an editable Scene picker above, so skip the read-only row.
             if !state.isMyVideos {
-                infoRow("Scene", video.scene.rawValue.capitalized)
+                infoRow("Scene", video.scene.localizedName)
             }
-            infoRow("Orientation", video.isVertical ? "Vertical" : "Horizontal")
+            infoRow("Orientation", video.isVertical ? String(localized: "Vertical") : String(localized: "Horizontal"))
 
             if video.contentLength > 0 {
                 let mb = Double(video.contentLength) / 1_048_576
@@ -411,7 +411,7 @@ struct VideoInspectorView: View {
         state.refreshTrigger += 1
     }
 
-    private func infoRow(_ label: String, _ value: String) -> some View {
+    private func infoRow(_ label: LocalizedStringKey, _ value: String) -> some View {
         HStack {
             Text(label)
                 .font(.system(size: 11, weight: .medium))

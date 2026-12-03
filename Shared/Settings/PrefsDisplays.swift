@@ -32,10 +32,10 @@ enum ViewingMode: Int {
     /// embed the mode name into a sentence ("In spanned mode...").
     var displayName: String {
         switch self {
-        case .independent: return "independent"
-        case .cloned:      return "cloned"
-        case .spanned:     return "spanned"
-        case .mirrored:    return "mirrored"
+        case .independent: return String(localized: "independent")
+        case .cloned:      return String(localized: "cloned")
+        case .spanned:     return String(localized: "spanned")
+        case .mirrored:    return String(localized: "mirrored")
         }
     }
 }

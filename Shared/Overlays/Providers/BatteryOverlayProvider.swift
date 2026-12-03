@@ -92,7 +92,7 @@ private struct BatteryOverlayContent: View {
     }
 
     private func labelText(hasBattery: Bool, percent: Int) -> String {
-        guard hasBattery else { return "AC Power" }
+        guard hasBattery else { return String(localized: "AC Power") }
         return "\(percent)%"
     }
 }

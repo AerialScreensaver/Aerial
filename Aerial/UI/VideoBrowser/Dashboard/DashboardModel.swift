@@ -112,22 +112,22 @@ final class DashboardModel: ObservableObject {
 
     func timeModeName() -> String {
         switch PrefsTime.timeMode {
-        case .disabled:        return "Disabled"
-        case .nightShift:      return "Night Shift"
-        case .manual:          return "Manual"
-        case .lightDarkMode:   return "Light/Dark Mode"
-        case .coordinates:     return "Coordinates"
-        case .locationService: return "Location Service"
+        case .disabled:        return String(localized: "Disabled")
+        case .nightShift:      return String(localized: "Night Shift")
+        case .manual:          return String(localized: "Manual")
+        case .lightDarkMode:   return String(localized: "Light/Dark Mode")
+        case .coordinates:     return String(localized: "Coordinates")
+        case .locationService: return String(localized: "Location Service")
         }
     }
 
     /// Human-readable explanation of a viewing mode, for the header.
     func modeDescription(_ mode: ViewingMode) -> String {
         switch mode {
-        case .independent: return "Each display plays its own video — set per display below."
-        case .cloned:      return "All displays show the same video."
-        case .spanned:     return "One video spans across all displays."
-        case .mirrored:    return "All displays mirror the same video (alternates flipped)."
+        case .independent: return String(localized: "Each display plays its own video — set per display below.")
+        case .cloned:      return String(localized: "All displays show the same video.")
+        case .spanned:     return String(localized: "One video spans across all displays.")
+        case .mirrored:    return String(localized: "All displays mirror the same video (alternates flipped).")
         }
     }
 

@@ -63,11 +63,11 @@ private struct MessageSettingsContent: View {
 
             switch messageType {
             case "shell":
-                pathRow(key: "shellScript", label: "Script", prompt: "Choose a shell script")
+                pathRow(key: "shellScript", label: "Script", prompt: String(localized: "Choose a shell script"))
                 refreshPicker
                 relayHint("The script runs in the Aerial app — keep it running for updates. Its output is shown as the message.")
             case "textfile":
-                pathRow(key: "textFile", label: "File", prompt: "Choose a text file")
+                pathRow(key: "textFile", label: "File", prompt: String(localized: "Choose a text file"))
                 refreshPicker
                 relayHint("The file is read by the Aerial app — keep it running for updates. Its contents are shown as the message.")
             default:
@@ -80,7 +80,7 @@ private struct MessageSettingsContent: View {
         }
     }
 
-    private func pathRow(key: String, label: String, prompt: String) -> some View {
+    private func pathRow(key: String, label: LocalizedStringKey, prompt: String) -> some View {
         HStack(spacing: 8) {
             TextField(label, text: Binding(
                 get: { instance.typeSettings[key]?.asString ?? "" },
@@ -115,7 +115,7 @@ private struct MessageSettingsContent: View {
         }
     }
 
-    private func relayHint(_ text: String) -> some View {
+    private func relayHint(_ text: LocalizedStringKey) -> some View {
         Text(text)
             .font(.system(size: 11))
             .foregroundColor(.secondary)

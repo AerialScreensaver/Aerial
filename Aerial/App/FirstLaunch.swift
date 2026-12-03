@@ -22,17 +22,17 @@ enum FirstLaunch {
 
         var title: String {
             switch self {
-            case .none:    return "No overlays"
-            case .classic: return "Classic"
-            case .modern:  return "Modern"
+            case .none:    return String(localized: "No overlays")
+            case .classic: return String(localized: "Classic")
+            case .modern:  return String(localized: "Modern")
             }
         }
 
         var tagline: String {
             switch self {
-            case .none:    return "Just the video, nothing on top."
-            case .classic: return "Aerial 3 default look — clock and location, bold drop shadow."
-            case .modern:  return "Lighter overlays with weather and time, top-corner placement."
+            case .none:    return String(localized: "Just the video, nothing on top.")
+            case .classic: return String(localized: "Aerial 3 default look — clock and location, bold drop shadow.")
+            case .modern:  return String(localized: "Lighter overlays with weather and time, top-corner placement.")
             }
         }
 
@@ -271,17 +271,17 @@ enum FirstLaunch {
 extension WallpaperMode {
     var title: String {
         switch self {
-        case .off:      return "No wallpaper"
-        case .paused:   return "Still wallpaper"
-        case .animated: return "Live wallpaper"
+        case .off:      return String(localized: "No wallpaper")
+        case .paused:   return String(localized: "Still wallpaper")
+        case .animated: return String(localized: "Live wallpaper")
         }
     }
 
     var tagline: String {
         switch self {
-        case .off:      return "Just the screensaver — your wallpaper is left alone."
-        case .paused:   return "A frozen frame as your wallpaper, like Apple's paused video wallpapers."
-        case .animated: return "An animated wallpaper that pauses when windows cover it."
+        case .off:      return String(localized: "Just the screensaver — your wallpaper is left alone.")
+        case .paused:   return String(localized: "A frozen frame as your wallpaper, like Apple's paused video wallpapers.")
+        case .animated: return String(localized: "An animated wallpaper that pauses when windows cover it.")
         }
     }
 
@@ -299,23 +299,23 @@ extension WallpaperMode {
         switch self {
         case .off:
             return [
-                "Aerial runs as your screensaver",
-                "Your System Settings wallpaper is left untouched",
-                "Turn a live wallpaper on any time from Aerial",
+                String(localized: "Aerial runs as your screensaver"),
+                String(localized: "Your System Settings wallpaper is left untouched"),
+                String(localized: "Turn a live wallpaper on any time from Aerial"),
             ]
         case .paused:
             return [
-                "Aerial runs as your screensaver",
-                "A single still frame as your wallpaper — no motion",
-                "Choose **Aerial 4** in System Settings → Wallpaper to enable it",
-                "Tap play in Aerial to bring it to life",
+                String(localized: "Aerial runs as your screensaver"),
+                String(localized: "A single still frame as your wallpaper — no motion"),
+                String(localized: "Choose **Aerial 4** in System Settings → Wallpaper to enable it"),
+                String(localized: "Tap play in Aerial to bring it to life"),
             ]
         case .animated:
             return [
-                "Aerial runs as your screensaver",
-                "An animated video wallpaper behind your windows",
-                "Choose **Aerial 4** in System Settings → Wallpaper to enable it",
-                "Pauses automatically when covered, to save power",
+                String(localized: "Aerial runs as your screensaver"),
+                String(localized: "An animated video wallpaper behind your windows"),
+                String(localized: "Choose **Aerial 4** in System Settings → Wallpaper to enable it"),
+                String(localized: "Pauses automatically when covered, to save power"),
             ]
         }
     }
@@ -329,15 +329,15 @@ extension WallpaperMode {
 extension AppPresentation {
     var title: String {
         switch self {
-        case .menuBar: return "Menu bar"
-        case .dock:    return "Dock"
+        case .menuBar: return String(localized: "Menu bar")
+        case .dock:    return String(localized: "Dock")
         }
     }
 
     var tagline: String {
         switch self {
-        case .menuBar: return "A compact popover next to the clock. Aerial stays out of your Dock."
-        case .dock:    return "A regular app in the Dock — the Video Library is its main window."
+        case .menuBar: return String(localized: "A compact popover next to the clock. Aerial stays out of your Dock.")
+        case .dock:    return String(localized: "A regular app in the Dock — the Video Library is its main window.")
         }
     }
 
@@ -353,16 +353,16 @@ extension AppPresentation {
         switch self {
         case .menuBar:
             return [
-                "Aerial's icon sits in the menu bar — click it for playback controls",
-                "No Dock icon and no window until you open one",
-                "Settings and the Video Library open from the popover",
+                String(localized: "Aerial's icon sits in the menu bar — click it for playback controls"),
+                String(localized: "No Dock icon and no window until you open one"),
+                String(localized: "Settings and the Video Library open from the popover"),
             ]
         case .dock:
             return [
-                "Aerial's icon sits in the Dock — click it to open the Video Library",
-                "Home shows what's playing on every display, with playback controls",
-                "A regular menu bar with a **Playback** menu and keyboard shortcuts",
-                "Closing the window keeps Aerial running in the background",
+                String(localized: "Aerial's icon sits in the Dock — click it to open the Video Library"),
+                String(localized: "Home shows what's playing on every display, with playback controls"),
+                String(localized: "A regular menu bar with a **Playback** menu and keyboard shortcuts"),
+                String(localized: "Closing the window keeps Aerial running in the background"),
             ]
         }
     }

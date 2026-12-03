@@ -74,7 +74,7 @@ struct InstallFromLinkView: View {
                     .keyboardShortcut(.cancelAction)
                     .disabled(isInstalling)
 
-                Button(isInstalling ? "Installing…" : "Install") {
+                Button(isInstalling ? String(localized: "Installing…") : String(localized: "Install")) {
                     install()
                 }
                 .buttonStyle(.borderedProminent)

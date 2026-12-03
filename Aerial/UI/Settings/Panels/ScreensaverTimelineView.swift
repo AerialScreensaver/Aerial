@@ -129,23 +129,23 @@ struct ScreensaverTimelineView: View {
         switch scenario {
         case .normal:
             return [
-                (.gray, "Idle"),
-                (.teal, "Screensaver"),
-                (Color(NSColor.darkGray), "Display off"),
+                (.gray, String(localized: "Idle")),
+                (.teal, String(localized: "Screensaver")),
+                (Color(NSColor.darkGray), String(localized: "Display off")),
             ]
         case .sleepEqualsActivation, .sleepBeforeActivation:
             return [
-                (.gray, "Idle"),
-                (Color(NSColor.darkGray), "Display off"),
+                (.gray, String(localized: "Idle")),
+                (Color(NSColor.darkGray), String(localized: "Display off")),
             ]
         case .indefinite:
             return [
-                (.gray, "Idle"),
-                (.teal, "Screensaver"),
+                (.gray, String(localized: "Idle")),
+                (.teal, String(localized: "Screensaver")),
             ]
         case .disabled:
             return [
-                (.gray, "Idle"),
+                (.gray, String(localized: "Idle")),
             ]
         }
     }
@@ -156,15 +156,15 @@ struct ScreensaverTimelineView: View {
         switch scenario {
         case .normal:
             let runtime = displaySleepMinutes - activationMinutes
-            return "Aerial will play for \(formatMinutes(runtime)) after your Mac has been idle for \(formatMinutes(activationMinutes))."
+            return String(localized: "Aerial will play for \(formatMinutes(runtime)) after your Mac has been idle for \(formatMinutes(activationMinutes)).")
         case .sleepEqualsActivation:
-            return "Your display will sleep as soon as the screensaver starts — it won't be visible."
+            return String(localized: "Your display will sleep as soon as the screensaver starts — it won't be visible.")
         case .sleepBeforeActivation:
-            return "Your display sleeps before the screensaver can start."
+            return String(localized: "Your display sleeps before the screensaver can start.")
         case .indefinite:
-            return "Aerial will play indefinitely after your Mac has been idle for \(formatMinutes(activationMinutes))."
+            return String(localized: "Aerial will play indefinitely after your Mac has been idle for \(formatMinutes(activationMinutes)).")
         case .disabled:
-            return "Screensaver is disabled."
+            return String(localized: "Screensaver is disabled.")
         }
     }
 
@@ -244,11 +244,11 @@ struct ScreensaverTimelineView: View {
     private func formatMinutes(_ minutes: Int) -> String {
         if minutes >= 60 && minutes % 60 == 0 {
             let hours = minutes / 60
-            return hours == 1 ? "1 hour" : "\(hours) hours"
+            return hours == 1 ? String(localized: "1 hour") : String(localized: "\(hours) hours")
         } else if minutes >= 60 {
-            return "\(minutes / 60)h \(minutes % 60)m"
+            return String(localized: "\(minutes / 60)h \(minutes % 60)m")
         } else {
-            return "\(minutes) min"
+            return String(localized: "\(minutes) min")
         }
     }
 

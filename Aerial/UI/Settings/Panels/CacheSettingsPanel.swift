@@ -88,7 +88,7 @@ struct CacheSettingsPanel: View {
         }
         .onReceive(NotificationCenter.default.publisher(for: ExternalCacheImage.stateDidChangeNotification)) { _ in
             externalImageState = ExternalCacheImage.shared.state
-            if externalStepText == "Attaching…" {
+            if externalStepText == String(localized: "Attaching…") {
                 externalStepText = ""
                 isMigrating = false
             }
@@ -96,7 +96,7 @@ struct CacheSettingsPanel: View {
         }
         .onReceive(NotificationCenter.default.publisher(for: ExternalCacheImage.attachFailedNotification)) { note in
             externalError = note.userInfo?["error"] as? String
-            if externalStepText == "Attaching…" {
+            if externalStepText == String(localized: "Attaching…") {
                 externalStepText = ""
                 isMigrating = false
             }
@@ -221,21 +221,21 @@ struct CacheSettingsPanel: View {
             }.value
             let alert = NSAlert()
             guard !plan.isEmpty else {
-                alert.messageText = "Nothing to trim"
-                alert.informativeText = "Every cached video is either a favourite or playing right now, so the cache can't be trimmed any further."
+                alert.messageText = String(localized: "Nothing to trim")
+                alert.informativeText = String(localized: "Every cached video is either a favourite or playing right now, so the cache can't be trimmed any further.")
                 alert.alertStyle = .informational
-                alert.addButton(withTitle: "OK")
+                alert.addButton(withTitle: String(localized: "OK"))
                 alert.runModal()
                 return
             }
             let count = plan.videos.count
-            let plural = count == 1 ? "" : "s"
+            let videosText = count == 1 ? String(localized: "1 video") : String(localized: "\(count) videos")
             let gigabytes = String(format: "%.1f", Double(plan.bytes) / 1e9)
-            alert.messageText = "Trim the cache to \(Int(limit)) GB?"
-            alert.informativeText = "This will delete \(count) video\(plural) (\(gigabytes) GB), oldest first. Favourites and the videos playing right now are kept. Deleted videos can be downloaded again later."
+            alert.messageText = String(localized: "Trim the cache to \(Int(limit)) GB?")
+            alert.informativeText = String(localized: "This will delete \(videosText) (\(gigabytes) GB), oldest first. Favourites and the videos playing right now are kept. Deleted videos can be downloaded again later.")
             alert.alertStyle = .warning
-            alert.addButton(withTitle: "Delete \(count) Video\(plural)").hasDestructiveAction = true
-            alert.addButton(withTitle: "Cancel")
+            alert.addButton(withTitle: count == 1 ? String(localized: "Delete 1 Video") : String(localized: "Delete \(count) Videos")).hasDestructiveAction = true
+            alert.addButton(withTitle: String(localized: "Cancel"))
             guard alert.runModal() == .alertFirstButtonReturn else { return }
 
             isTrimming = true
@@ -266,7 +266,7 @@ struct CacheSettingsPanel: View {
         }
     }
 
-    private func legendItem(color: Color, label: String) -> some View {
+    private func legendItem(color: Color, label: LocalizedStringKey) -> some View {
         HStack(spacing: 4) {
             Circle()
                 .fill(color)
@@ -306,7 +306,7 @@ struct CacheSettingsPanel: View {
 
                 if useCustomLocation {
                     HStack(spacing: 12) {
-                        Text(customCachePath.isEmpty ? "No folder selected" : customCachePath)
+                        Text(customCachePath.isEmpty ? String(localized: "No folder selected") : customCachePath)
                             .font(.system(size: 12, design: .monospaced))
                             .foregroundColor(.secondary)
                             .lineLimit(1)
@@ -341,7 +341,7 @@ struct CacheSettingsPanel: View {
                         } else {
                             ProgressView()
                                 .controlSize(.small)
-                            Text(externalStepText.isEmpty ? "Working…" : externalStepText)
+                            Text(externalStepText.isEmpty ? String(localized: "Working…") : externalStepText)
                                 .font(.caption)
                                 .foregroundStyle(.secondary)
                         }
@@ -390,8 +390,8 @@ struct CacheSettingsPanel: View {
         panel.canChooseFiles = false
         panel.canCreateDirectories = true
         panel.allowsMultipleSelection = false
-        panel.prompt = "Use This Folder"
-        panel.message = "Choose a folder for the video cache. Outside /Users/Shared (an external drive, your home folder…), Aerial keeps the videos in a disk image the wallpaper extension can read."
+        panel.prompt = String(localized: "Use This Folder")
+        panel.message = String(localized: "Choose a folder for the video cache. Outside /Users/Shared (an external drive, your home folder…), Aerial keeps the videos in a disk image the wallpaper extension can read.")
         panel.begin { result in
             guard result == .OK, let url = panel.urls.first else { return }
             confirmAndApply(newPath: url.path)
@@ -404,8 +404,8 @@ struct CacheSettingsPanel: View {
         if resolved == mountPoint || resolved.hasPrefix(mountPoint + "/") {
             // Aerial's own plumbing, not a user location.
             let alert = NSAlert()
-            alert.messageText = "Please choose a different folder"
-            alert.informativeText = "This folder is the mount point Aerial uses for the external cache image. Choose the folder that should hold the cache instead."
+            alert.messageText = String(localized: "Please choose a different folder")
+            alert.informativeText = String(localized: "This folder is the mount point Aerial uses for the external cache image. Choose the folder that should hold the cache instead.")
             alert.alertStyle = .warning
             alert.runModal()
             return
@@ -424,7 +424,7 @@ struct CacheSettingsPanel: View {
         if wantsImage, let problem = ExternalCacheImage.imageHostingProblem(folder: resolved) {
             errorLog("💽 rejected cache folder \(resolved): \(problem)")
             let alert = NSAlert()
-            alert.messageText = "This folder can't hold the cache image"
+            alert.messageText = String(localized: "This folder can't hold the cache image")
             alert.informativeText = problem
             alert.alertStyle = .warning
             alert.runModal()
@@ -441,10 +441,12 @@ struct CacheSettingsPanel: View {
            resolved == URL(fileURLWithPath: legacy).resolvingSymlinksInPath().path {
             let inventory = LegacyExternalCacheMigration.inventory(folder: legacy)
             let alert = NSAlert()
-            alert.messageText = "Move the videos in this folder into a disk image?"
-            alert.informativeText = "Aerial keeps caches outside /Users/Shared in a disk image (\(ExternalCacheImage.bundleName)) so the wallpaper extension can play them. The image is created inside this folder and the \(inventory.count) video\(inventory.count == 1 ? "" : "s") in it (\(inventory.formattedBytes)), plus any Expansion packs, are moved in. Nothing is deleted."
-            alert.addButton(withTitle: "Convert")
-            alert.addButton(withTitle: "Cancel")
+            alert.messageText = String(localized: "Move the videos in this folder into a disk image?")
+            alert.informativeText = inventory.count == 1
+                ? String(localized: "Aerial keeps caches outside /Users/Shared in a disk image (\(ExternalCacheImage.bundleName)) so the wallpaper extension can play them. The image is created inside this folder and the 1 video in it (\(inventory.formattedBytes)), plus any Expansion packs, are moved in. Nothing is deleted.")
+                : String(localized: "Aerial keeps caches outside /Users/Shared in a disk image (\(ExternalCacheImage.bundleName)) so the wallpaper extension can play them. The image is created inside this folder and the \(inventory.count) videos in it (\(inventory.formattedBytes)), plus any Expansion packs, are moved in. Nothing is deleted.")
+            alert.addButton(withTitle: String(localized: "Convert"))
+            alert.addButton(withTitle: String(localized: "Cancel"))
             alert.alertStyle = .informational
             guard alert.runModal() == .alertFirstButtonReturn else { return }
             applyExternalCache(folder: legacy, migrateFrom: nil)
@@ -459,23 +461,23 @@ struct CacheSettingsPanel: View {
         let canMigrate = Cache.isExternalImageMode ? (!wantsImage && Cache.isAvailable) : true
 
         let alert = NSAlert()
-        alert.messageText = "Change cache location?"
+        alert.messageText = String(localized: "Change cache location?")
         let packsNote = PrefsCache.expansionsAtCacheLocation
-            ? " Expansion packs stored at the cache location move along with the videos."
+            ? String(localized: " Expansion packs stored at the cache location move along with the videos.")
             : ""
         if wantsImage {
             let networkNote = ExternalCacheImage.volumeIsNetwork(resolved)
-                ? " This folder is on a network share: the videos stream over the network, and the desktop only has them while the share is mounted."
+                ? String(localized: " This folder is on a network share: the videos stream over the network, and the desktop only has them while the share is mounted.")
                 : ""
-            alert.informativeText = "Aerial will create a disk image (\(ExternalCacheImage.bundleName)) in this folder and keep the videos inside it, so the wallpaper extension can play them from this folder.\(networkNote)\n\nWhat would you like to do with the videos in the current cache?\(packsNote)"
+            alert.informativeText = String(localized: "Aerial will create a disk image (\(ExternalCacheImage.bundleName)) in this folder and keep the videos inside it, so the wallpaper extension can play them from this folder.\(networkNote)\n\nWhat would you like to do with the videos in the current cache?\(packsNote)")
         } else {
-            alert.informativeText = "What would you like to do with videos in the current cache folder?\(packsNote)"
+            alert.informativeText = String(localized: "What would you like to do with videos in the current cache folder?\(packsNote)")
         }
         if canMigrate {
-            alert.addButton(withTitle: "Move existing videos")
+            alert.addButton(withTitle: String(localized: "Move existing videos"))
         }
-        alert.addButton(withTitle: "Start fresh (keep old)")
-        alert.addButton(withTitle: "Cancel")
+        alert.addButton(withTitle: String(localized: "Start fresh (keep old)"))
+        alert.addButton(withTitle: String(localized: "Cancel"))
         alert.alertStyle = .informational
 
         let response = alert.runModal()
@@ -521,7 +523,7 @@ struct CacheSettingsPanel: View {
     private func detachInBackground(reason: String) {
         isMigrating = true
         migrationFilesTotal = 0
-        externalStepText = "Detaching…"
+        externalStepText = String(localized: "Detaching…")
         Task {
             await ExternalCacheImage.shared.detachIfAttached(reason: reason, mode: .escalate)
             externalImageState = ExternalCacheImage.shared.state
@@ -689,10 +691,10 @@ struct CacheSettingsPanel: View {
     private var externalStatusText: String {
         switch externalImageState {
         case .off: return ""
-        case .attached(let device): return "Attached at \(Cache.externalCacheMountPoint) (\(device))"
-        case .detached: return "Not attached"
-        case .backingVolumeMissing: return "Drive not connected"
-        case .failed: return "Attach failed"
+        case .attached(let device): return String(localized: "Attached at \(Cache.externalCacheMountPoint) (\(device))")
+        case .detached: return String(localized: "Not attached")
+        case .backingVolumeMissing: return String(localized: "Drive not connected")
+        case .failed: return String(localized: "Attach failed")
         }
     }
 
@@ -728,7 +730,7 @@ struct CacheSettingsPanel: View {
                     externalError = nil
                     isMigrating = true
                     migrationFilesTotal = 0
-                    externalStepText = "Attaching…"
+                    externalStepText = String(localized: "Attaching…")
                     ExternalCacheImage.shared.attachIfNeeded(reason: "user")
                 }
                 .disabled(isImageAttached || externalImageState == .backingVolumeMissing || isMigrating)
@@ -759,12 +761,13 @@ struct CacheSettingsPanel: View {
         // location (a rename) — the recommended way out there.
         let canMoveToDefault = !LegacyExternalCacheMigration.isOnExternalVolume(folder)
         return VStack(alignment: .leading, spacing: 6) {
-            Label(canMoveToDefault ? "The wallpaper extension can't read this folder" : "This folder needs a cache disk image",
+            Label(canMoveToDefault ? String(localized: "The wallpaper extension can't read this folder") : String(localized: "This folder needs a cache disk image"),
                   systemImage: "exclamationmark.triangle.fill")
                 .font(.system(size: 13, weight: .semibold))
                 .foregroundColor(.orange)
-            Text("Aerial keeps caches outside /Users/Shared in a disk image so the wallpaper extension can play them. Nothing plays on the desktop until this folder is converted. The videos in it are moved into the image; nothing is deleted."
-                 + (canMoveToDefault ? " A folder on this disk can instead be moved to the default location." : ""))
+            Text(canMoveToDefault
+                 ? String(localized: "Aerial keeps caches outside /Users/Shared in a disk image so the wallpaper extension can play them. Nothing plays on the desktop until this folder is converted. The videos in it are moved into the image; nothing is deleted. A folder on this disk can instead be moved to the default location.")
+                 : String(localized: "Aerial keeps caches outside /Users/Shared in a disk image so the wallpaper extension can play them. Nothing plays on the desktop until this folder is converted. The videos in it are moved into the image; nothing is deleted."))
                 .font(.caption)
                 .foregroundStyle(.secondary)
                 .fixedSize(horizontal: false, vertical: true)
@@ -782,8 +785,8 @@ struct CacheSettingsPanel: View {
                     .disabled(isMigrating)
                 } else {
                     Text(folder.hasPrefix("/Volumes/")
-                         ? "Drive not connected — plug it in to convert."
-                         : "Folder not found — choose a folder again or use the default location.")
+                         ? String(localized: "Drive not connected — plug it in to convert.")
+                         : String(localized: "Folder not found — choose a folder again or use the default location."))
                         .font(.caption)
                         .foregroundStyle(.secondary)
                 }
@@ -805,15 +808,19 @@ struct CacheSettingsPanel: View {
     private func moveLegacyFolderToDefault(_ folder: String) {
         let inventory = LegacyExternalCacheMigration.inventory(folder: folder)
         let packs = ExternalCacheImage.siblingPacks(inFolder: folder).count
-        let videos = "\(inventory.count) video\(inventory.count == 1 ? "" : "s") (\(inventory.formattedBytes))"
+        let videos = inventory.count == 1
+            ? String(localized: "1 video (\(inventory.formattedBytes))")
+            : String(localized: "\(inventory.count) videos (\(inventory.formattedBytes))")
         let packsText = packs > 0
-            ? " and \(packs) Expansion pack\(packs == 1 ? "" : "s") to \(Cache.defaultSourcesRoot)"
+            ? (packs == 1
+                ? String(localized: " and 1 Expansion pack to \(Cache.defaultSourcesRoot)")
+                : String(localized: " and \(packs) Expansion packs to \(Cache.defaultSourcesRoot)"))
             : ""
         let alert = NSAlert()
-        alert.messageText = "Move the videos in this folder to the default location?"
-        alert.informativeText = "Aerial moves the \(videos) in it to \(Cache.defaultCachePath)\(packsText), where the wallpaper extension can play them, and switches the custom cache location off. Same disk, so the move takes seconds. Nothing is deleted."
-        alert.addButton(withTitle: "Move")
-        alert.addButton(withTitle: "Cancel")
+        alert.messageText = String(localized: "Move the videos in this folder to the default location?")
+        alert.informativeText = String(localized: "Aerial moves the \(videos) in it to \(Cache.defaultCachePath)\(packsText), where the wallpaper extension can play them, and switches the custom cache location off. Same disk, so the move takes seconds. Nothing is deleted.")
+        alert.addButton(withTitle: String(localized: "Move"))
+        alert.addButton(withTitle: String(localized: "Cancel"))
         alert.alertStyle = .informational
         guard alert.runModal() == .alertFirstButtonReturn else { return }
 
@@ -821,7 +828,7 @@ struct CacheSettingsPanel: View {
         isMigrating = true
         migrationFilesDone = 0
         migrationFilesTotal = 0
-        externalStepText = "Moving videos and packs…"
+        externalStepText = String(localized: "Moving videos and packs…")
         Task { @MainActor in
             let outcome = await LegacyExternalCacheMigration.moveToDefaultLocation(folder: folder) { step in
                 if case .moving(let done, let total) = step {
@@ -834,7 +841,7 @@ struct CacheSettingsPanel: View {
             externalStepText = ""
             isMigrating = false
             if outcome.failed > 0 {
-                externalError = "\(outcome.failed) video(s) or pack(s) could not be moved to the default cache and stay in \(folder) — see the log."
+                externalError = String(localized: "\(outcome.failed) video(s) or pack(s) could not be moved to the default cache and stay in \(folder) — see the log.")
             }
             loadSettings()
             await loadSizes()
@@ -849,7 +856,7 @@ struct CacheSettingsPanel: View {
         isMigrating = true
         migrationFilesDone = 0
         migrationFilesTotal = 0
-        externalStepText = "Creating disk image…"
+        externalStepText = String(localized: "Creating disk image…")
         let switchingImages = Cache.isExternalImageMode
         let wantsTimeMachineExclusion = excludeTimeMachine
         let oldPacksRoot = PrefsCache.expansionsAtCacheLocation ? Cache.expansionsRootCandidate : nil
@@ -865,7 +872,7 @@ struct CacheSettingsPanel: View {
                     await ExternalCacheImage.shared.detachIfAttached(reason: "settings: switching drive", mode: .escalate)
                 }
                 let bundle = try ExternalCacheImage.shared.create(inFolder: folder)
-                await MainActor.run { externalStepText = "Attaching…" }
+                await MainActor.run { externalStepText = String(localized: "Attaching…") }
                 let device = try ExternalCacheImage.shared.attachCandidate(image: bundle)
                 await MainActor.run {
                     ExternalCacheImage.shared.adopt(image: bundle, device: device)
@@ -879,7 +886,7 @@ struct CacheSettingsPanel: View {
                 // round trip) always come into the image — whatever route
                 // the user took to get here.
                 await MainActor.run {
-                    externalStepText = "Moving videos and packs…"
+                    externalStepText = String(localized: "Moving videos and packs…")
                     migrationFilesDone = 0
                     migrationFilesTotal = 0
                 }
@@ -893,7 +900,7 @@ struct CacheSettingsPanel: View {
                 }
                 if adopted.failed > 0 {
                     await MainActor.run {
-                        externalError = "\(adopted.failed) video(s) or pack(s) could not be moved into the disk image — see the log."
+                        externalError = String(localized: "\(adopted.failed) video(s) or pack(s) could not be moved into the disk image — see the log.")
                     }
                 }
                 await MainActor.run {
@@ -904,7 +911,7 @@ struct CacheSettingsPanel: View {
                     migrationFilesDone = 0
                     migrationFilesTotal = 0
                     if let oldPath, oldPath != folder {
-                        externalStepText = "Moving videos and packs…"
+                        externalStepText = String(localized: "Moving videos and packs…")
                         let packs = oldPacksRoot.map { (from: $0, to: Cache.externalCacheMountPoint.appending("/Expansions")) }
                         migrateVideos(from: oldPath, to: Cache.externalCacheMountPoint.appending("/Cache"), packs: packs) {
                             externalStepText = ""
@@ -935,7 +942,7 @@ struct CacheSettingsPanel: View {
         externalError = nil
         isMigrating = true
         migrationFilesTotal = 0
-        externalStepText = "Ejecting…"
+        externalStepText = String(localized: "Ejecting…")
         Task {
             let detached = await ExternalCacheImage.shared.detachIfAttached(reason: "user eject", mode: .escalate)
             var ejectError: String?
@@ -945,7 +952,7 @@ struct CacheSettingsPanel: View {
                         try NSWorkspace.shared.unmountAndEjectDevice(at: volume)
                         return nil
                     } catch {
-                        return "Could not eject the drive: \(error.localizedDescription)"
+                        return String(localized: "Could not eject the drive: \(error.localizedDescription)")
                     }
                 }.value
             }
@@ -1317,9 +1324,9 @@ private struct MoveExpansionsSheet: View {
                     .font(.system(size: 28, weight: .bold))
             }
 
-            Text(packs.count == 1
-                ? "You have 1 pack that can be moved to the new location."
-                : "You have \(packs.count) packs that can be moved to the new location.")
+            (packs.count == 1
+                ? Text("You have 1 pack that can be moved to the new location.")
+                : Text("You have \(packs.count) packs that can be moved to the new location."))
                 .font(.system(size: 14))
 
             VStack(alignment: .leading, spacing: 6) {

@@ -45,15 +45,15 @@ struct FirstLaunchThankYouStep: View {
     private var bodyText: some View {
         VStack(alignment: .leading, spacing: 14) {
             if isDock {
-                Text(.init("Aerial 4 is configured. Press *Get Started* to head into the app — Aerial lives in your Dock, and the Video Library is its main window. Home shows what's playing on each display; pick and control what should play from there, or launch the wallpaper mode !"))
-                Text(.init("I **strongly** recommend you check the settings first (Aerial menu → *Settings…*, or the gear button in the window's toolbar). While similar in many ways to the previous version, many features have been entirely rethought/adapted and will need to be adjusted again to your liking."))
-                Text(.init("Closing the window keeps Aerial running in the background — downloads, overlays and auto-pause keep working. While you're in the Video Library, check out the new features, including new high quality videos in 4K 240 fps !"))
+                Text(LocalizedStringKey("Aerial 4 is configured. Press *Get Started* to head into the app — Aerial lives in your Dock, and the Video Library is its main window. Home shows what's playing on each display; pick and control what should play from there, or launch the wallpaper mode !"))
+                Text(LocalizedStringKey("I **strongly** recommend you check the settings first (Aerial menu → *Settings…*, or the gear button in the window's toolbar). While similar in many ways to the previous version, many features have been entirely rethought/adapted and will need to be adjusted again to your liking."))
+                Text(LocalizedStringKey("Closing the window keeps Aerial running in the background — downloads, overlays and auto-pause keep working. While you're in the Video Library, check out the new features, including new high quality videos in 4K 240 fps !"))
             } else {
-                Text(.init("Aerial 4 is configured. Press *Get Started* to head into the app, it will show up in your menu bar. You can pick and control what should play directly from the menu bar, or launch the wallpaper mode from there !"))
-                Text(.init("I **strongly** recommend you check the settings first (bottom left of the menu). While similar in many ways to the previous version, many features have been entirely rethought/adapted and will need to be adjusted again to your liking."))
-                Text(.init("Then head to the Video Library to check more of the new features, including new high quality videos in 4K 240 fps !"))
+                Text(LocalizedStringKey("Aerial 4 is configured. Press *Get Started* to head into the app, it will show up in your menu bar. You can pick and control what should play directly from the menu bar, or launch the wallpaper mode from there !"))
+                Text(LocalizedStringKey("I **strongly** recommend you check the settings first (bottom left of the menu). While similar in many ways to the previous version, many features have been entirely rethought/adapted and will need to be adjusted again to your liking."))
+                Text(LocalizedStringKey("Then head to the Video Library to check more of the new features, including new high quality videos in 4K 240 fps !"))
             }
-            Text(.init("Aerial is still free and open source. If you enjoy it, check out the about box for more information on how you can support it's development."))
+            Text(LocalizedStringKey("Aerial is still free and open source. If you enjoy it, check out the about box for more information on how you can support it's development."))
 
         }
         .font(.system(size: 15))
