@@ -50,39 +50,39 @@ struct AdvancedSettingsPanel: View {
     ]
 
     private let transitionDurations: [(label: String, seconds: Double)] = [
-        ("1 second", 1.0),
-        ("2 seconds", 2.0),
-        ("4 seconds", 4.0),
-        ("6 seconds", 6.0),
+        (String(localized: "1 second"), 1.0),
+        (String(localized: "2 seconds"), 2.0),
+        (String(localized: "4 seconds"), 4.0),
+        (String(localized: "6 seconds"), 6.0),
     ]
 
     private let onBatteryLabels = [
-        "Keep enabled",
-        "Always disabled",
-        "Disable on low battery",
+        String(localized: "Keep enabled"),
+        String(localized: "Always disabled"),
+        String(localized: "Disable on low battery"),
     ]
 
     private let languages: [(label: String, code: String)] = [
-        ("Preferred language", ""),
-        ("Arabic", "ar"),
-        ("Chinese Simplified", "zh_CN"),
-        ("Chinese Traditional", "zh_TW"),
-        ("Dutch", "nl"),
-        ("English", "en"),
-        ("French", "fr"),
-        ("German", "de"),
-        ("Hebrew", "he"),
-        ("Hungarian", "hu"),
-        ("Italian", "it"),
-        ("Japanese", "ja"),
-        ("Korean", "ko"),
-        ("Polish", "pl"),
-        ("Portuguese", "pt"),
-        ("Portuguese (Brazil)", "pt_BR"),
-        ("Russian", "ru"),
-        ("Spanish", "es"),
-        ("Swedish", "sv"),
-        ("Tagalog", "tl"),
+        (String(localized: "Preferred language"), ""),
+        (String(localized: "Arabic"), "ar"),
+        (String(localized: "Chinese Simplified"), "zh_CN"),
+        (String(localized: "Chinese Traditional"), "zh_TW"),
+        (String(localized: "Dutch"), "nl"),
+        (String(localized: "English"), "en"),
+        (String(localized: "French"), "fr"),
+        (String(localized: "German"), "de"),
+        (String(localized: "Hebrew"), "he"),
+        (String(localized: "Hungarian"), "hu"),
+        (String(localized: "Italian"), "it"),
+        (String(localized: "Japanese"), "ja"),
+        (String(localized: "Korean"), "ko"),
+        (String(localized: "Polish"), "pl"),
+        (String(localized: "Portuguese"), "pt"),
+        (String(localized: "Portuguese (Brazil)"), "pt_BR"),
+        (String(localized: "Russian"), "ru"),
+        (String(localized: "Spanish"), "es"),
+        (String(localized: "Swedish"), "sv"),
+        (String(localized: "Tagalog"), "tl"),
     ]
 
     var body: some View {
@@ -419,9 +419,9 @@ struct AdvancedSettingsPanel: View {
     // MARK: - Private Methods
 
     private var formatAlertMessage: String {
-        var msg = "Changing format will delete your downloaded videos. They will be re-downloaded based on your preferences.\n\nYou can also manually redownload videos in Custom Sources."
+        var msg = String(localized: "Changing format will delete your downloaded videos. They will be re-downloaded based on your preferences.\n\nYou can also manually redownload videos in Custom Sources.")
         if VideoFormat(rawValue: pendingFormat)?.isHDR == true {
-            msg += "\n\nHDR formats may have rendering issues on macOS Tahoe. You may need to restart your Mac for HDR videos to display correctly."
+            msg += String(localized: "\n\nHDR formats may have rendering issues on macOS Tahoe. You may need to restart your Mac for HDR videos to display correctly.")
         }
         return msg
     }
@@ -447,10 +447,10 @@ struct AdvancedSettingsPanel: View {
 private extension WallpaperTransitionStyle {
     var displayName: String {
         switch self {
-        case .none: return "None (hard cut)"
-        case .crossfade: return "Crossfade"
-        case .dipToBlack: return "Dip to black"
-        case .zoomFade: return "Zoom dissolve"
+        case .none: return String(localized: "None (hard cut)")
+        case .crossfade: return String(localized: "Crossfade")
+        case .dipToBlack: return String(localized: "Dip to black")
+        case .zoomFade: return String(localized: "Zoom dissolve")
         }
     }
 }

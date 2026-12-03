@@ -35,6 +35,32 @@ enum SourceScene: String, Codable, CaseIterable {
     case wallpaper = "Wallpaper"
 }
 
+extension SourceScene {
+    /// Localized name for display; `rawValue` stays the persisted/filter key.
+    var localizedName: String {
+        switch self {
+        case .nature: return String(localized: "Nature")
+        case .city: return String(localized: "City")
+        case .space: return String(localized: "Space")
+        case .sea: return String(localized: "Sea")
+        case .beach: return String(localized: "Beach")
+        case .countryside: return String(localized: "Countryside")
+        case .wallpaper: return String(localized: "Wallpaper")
+        }
+    }
+}
+
+/// Localized name for a time-of-day slug ("day", "sunrise", "sunset", "night").
+func localizedTimeOfDay(_ slug: String) -> String {
+    switch slug.lowercased() {
+    case "sunrise": return String(localized: "Sunrise")
+    case "sunset": return String(localized: "Sunset")
+    case "night": return String(localized: "Night")
+    case "day": return String(localized: "Day")
+    default: return slug.capitalized
+    }
+}
+
 // swiftlint:disable:next type_body_length
 struct Source: Codable {
     var name: String

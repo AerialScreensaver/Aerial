@@ -95,8 +95,8 @@ struct FirstLaunchMigrationStep: View {
         HStack(alignment: .top, spacing: 12) {
             FirstLaunchCard(
                 symbol: "arrow.down.doc.fill",
-                title: "Migrate",
-                tagline: "Carry over your existing videos, sources, and settings from the old Aerial install.",
+                title: String(localized: "Migrate"),
+                tagline: String(localized: "Carry over your existing videos, sources, and settings from the old Aerial install."),
                 isSelected: choice == .migrate,
                 onSelect: { choice = .migrate }
             )
@@ -104,8 +104,8 @@ struct FirstLaunchMigrationStep: View {
 
             FirstLaunchCard(
                 symbol: "sparkles",
-                title: "Start fresh",
-                tagline: "Begin with a clean Aerial 4. Nothing is carried over from the previous install.",
+                title: String(localized: "Start fresh"),
+                tagline: String(localized: "Begin with a clean Aerial 4. Nothing is carried over from the previous install."),
                 isSelected: choice == .startFresh,
                 onSelect: { choice = .startFresh }
             )
@@ -175,7 +175,7 @@ struct FirstLaunchMigrationStep: View {
         VStack(spacing: 12) {
             ProgressView()
                 .controlSize(.large)
-            Text(progressMessage.isEmpty ? "Working…" : progressMessage)
+            Text(progressMessage.isEmpty ? String(localized: "Working…") : progressMessage)
                 .font(.system(size: 13))
                 .foregroundColor(.secondary)
                 .multilineTextAlignment(.center)
@@ -191,21 +191,21 @@ struct FirstLaunchMigrationStep: View {
         switch choice {
         case .migrate:
             return [
-                "Move your downloaded videos and any custom source packs to Aerial 4",
-                "Carry over some key basic settings",
-                "Filters, favorites, overlays and other detailed settings start fresh in Aerial 4",
-                "The old container is moved (not copied) — disk space is freed automatically"
+                String(localized: "Move your downloaded videos and any custom source packs to Aerial 4"),
+                String(localized: "Carry over some key basic settings"),
+                String(localized: "Filters, favorites, overlays and other detailed settings start fresh in Aerial 4"),
+                String(localized: "The old container is moved (not copied) — disk space is freed automatically")
             ]
         case .startFresh:
             if reclaimDiskSpace {
                 return [
-                    "Start Aerial 4 with default settings — nothing is carried over",
-                    "*Delete* the legacy install to reclaim disk space"
+                    String(localized: "Start Aerial 4 with default settings — nothing is carried over"),
+                    String(localized: "*Delete* the legacy install to reclaim disk space")
                 ]
             } else {
                 return [
-                    "Start Aerial 4 with default settings — nothing is carried over",
-                    "Leave the old install untouched (you can remove it manually later)"
+                    String(localized: "Start Aerial 4 with default settings — nothing is carried over"),
+                    String(localized: "Leave the old install untouched (you can remove it manually later)")
                 ]
             }
         }
@@ -222,9 +222,9 @@ struct FirstLaunchMigrationStep: View {
         }
         phase = .running
         progressMessage = (choice == .migrate)
-            ? "Moving your data to the new location…"
-            : (reclaimDiskSpace ? "Setting up Aerial 4 and reclaiming disk space…"
-                                : "Setting up Aerial 4…")
+            ? String(localized: "Moving your data to the new location…")
+            : (reclaimDiskSpace ? String(localized: "Setting up Aerial 4 and reclaiming disk space…")
+                                : String(localized: "Setting up Aerial 4…"))
 
         PathMigration.performMigration(
             type: type,
@@ -364,20 +364,20 @@ struct FirstLaunchMigrationStep: View {
     private var completeTitle: String {
         switch choice {
         case .migrate:
-            return "Migration complete"
+            return String(localized: "Migration complete")
         case .startFresh, .none:
-            return "Aerial 4 is ready"
+            return String(localized: "Aerial 4 is ready")
         }
     }
 
     private var completeSubtext: String {
         switch choice {
         case .migrate:
-            return "Your data has been moved to /Users/Shared/Aerial. You're one step away from finishing setup."
+            return String(localized: "Your data has been moved to /Users/Shared/Aerial. You're one step away from finishing setup.")
         case .startFresh where reclaimDiskSpace:
-            return "Your previous Aerial install has been removed to reclaim disk space."
+            return String(localized: "Your previous Aerial install has been removed to reclaim disk space.")
         case .startFresh:
-            return "Your previous Aerial install was left untouched. You can remove it manually later if you want."
+            return String(localized: "Your previous Aerial install was left untouched. You can remove it manually later if you want.")
         case .none:
             return ""
         }
@@ -400,7 +400,7 @@ struct FirstLaunchMigrationStep: View {
            companionPath != Bundle.main.bundlePath {
             options.append(CleanupOption(
                 id: "companion-app",
-                label: "Remove Aerial Companion.app from /Applications",
+                label: String(localized: "Remove Aerial Companion.app from /Applications"),
                 url: URL(fileURLWithPath: companionPath)
             ))
         }
@@ -410,7 +410,7 @@ struct FirstLaunchMigrationStep: View {
         if fm.fileExists(atPath: saverPath) {
             options.append(CleanupOption(
                 id: "saver",
-                label: "Remove Aerial.saver from ~/Library/Screen Savers",
+                label: String(localized: "Remove Aerial.saver from ~/Library/Screen Savers"),
                 url: URL(fileURLWithPath: saverPath)
             ))
         }

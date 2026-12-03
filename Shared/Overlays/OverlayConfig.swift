@@ -25,13 +25,13 @@ enum OverlayPosition: String, Codable, CaseIterable, Identifiable {
 
     var displayName: String {
         switch self {
-        case .topLeft: return "Top Left"
-        case .topCenter: return "Top Center"
-        case .topRight: return "Top Right"
-        case .center: return "Center"
-        case .bottomLeft: return "Bottom Left"
-        case .bottomCenter: return "Bottom Center"
-        case .bottomRight: return "Bottom Right"
+        case .topLeft: return String(localized: "Top Left")
+        case .topCenter: return String(localized: "Top Center")
+        case .topRight: return String(localized: "Top Right")
+        case .center: return String(localized: "Center")
+        case .bottomLeft: return String(localized: "Bottom Left")
+        case .bottomCenter: return String(localized: "Bottom Center")
+        case .bottomRight: return String(localized: "Bottom Right")
         }
     }
 }
@@ -48,10 +48,10 @@ enum OverlayRotationMode: String, Codable, CaseIterable, Identifiable {
 
     var displayName: String {
         switch self {
-        case .never: return "Never"
-        case .every10Seconds: return "Every 10 seconds"
-        case .every30Seconds: return "Every 30 seconds"
-        case .everyMinute: return "Every minute"
+        case .never: return String(localized: "Never")
+        case .every10Seconds: return String(localized: "Every 10 seconds")
+        case .every30Seconds: return String(localized: "Every 30 seconds")
+        case .everyMinute: return String(localized: "Every minute")
         }
     }
 
@@ -84,16 +84,16 @@ enum OverlayKind: String, Codable, CaseIterable, Identifiable {
 
     var displayName: String {
         switch self {
-        case .clock: return "Clock"
-        case .date: return "Date"
-        case .location: return "Location"
-        case .weather: return "Weather"
-        case .battery: return "Battery"
-        case .verticalSpacer: return "Vertical Spacer"
-        case .message: return "Message"
-        case .countdown: return "Countdown"
-        case .timer: return "Timer"
-        case .music: return "Now Playing"
+        case .clock: return String(localized: "Clock")
+        case .date: return String(localized: "Date")
+        case .location: return String(localized: "Location")
+        case .weather: return String(localized: "Weather")
+        case .battery: return String(localized: "Battery")
+        case .verticalSpacer: return String(localized: "Vertical Spacer")
+        case .message: return String(localized: "Message")
+        case .countdown: return String(localized: "Countdown")
+        case .timer: return String(localized: "Timer")
+        case .music: return String(localized: "Now Playing")
         }
     }
 
@@ -114,16 +114,16 @@ enum OverlayKind: String, Codable, CaseIterable, Identifiable {
 
     var description: String {
         switch self {
-        case .clock: return "Local time"
-        case .date: return "Today's date"
-        case .location: return "Information about the video location"
-        case .weather: return "Provided by OpenWeather"
-        case .battery: return "Battery level and charging status"
-        case .verticalSpacer: return "Blank vertical space"
-        case .message: return "Custom text, file, or shell command"
-        case .countdown: return "Count down to a specific date"
-        case .timer: return "Count down from a set duration"
-        case .music: return "Now playing from audio players"
+        case .clock: return String(localized: "Local time")
+        case .date: return String(localized: "Today's date")
+        case .location: return String(localized: "Information about the video location")
+        case .weather: return String(localized: "Provided by OpenWeather")
+        case .battery: return String(localized: "Battery level and charging status")
+        case .verticalSpacer: return String(localized: "Blank vertical space")
+        case .message: return String(localized: "Custom text, file, or shell command")
+        case .countdown: return String(localized: "Count down to a specific date")
+        case .timer: return String(localized: "Count down from a set duration")
+        case .music: return String(localized: "Now playing from audio players")
         }
     }
 }

@@ -29,12 +29,12 @@ enum MenuBarBackgroundStyle: String, Codable, CaseIterable, Sendable {
 
     var displayName: String {
         switch self {
-        case .off: return "Off"
-        case .white: return "White"
-        case .black: return "Black"
-        case .videoColor: return "Color from video"
-        case .lightBlur: return "Light blur"
-        case .darkBlur: return "Dark blur"
+        case .off: return String(localized: "Off")
+        case .white: return String(localized: "White")
+        case .black: return String(localized: "Black")
+        case .videoColor: return String(localized: "Color from video")
+        case .lightBlur: return String(localized: "Light blur")
+        case .darkBlur: return String(localized: "Dark blur")
         }
     }
 

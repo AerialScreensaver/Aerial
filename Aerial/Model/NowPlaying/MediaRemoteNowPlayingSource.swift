@@ -24,7 +24,7 @@ final class MediaRemoteNowPlayingSource: NowPlayingSource {
     }
 
     let identifier = "mediaremote"
-    let displayName = "Automatic (any player)"
+    let displayName = String(localized: "Automatic (any player)")
 
     var songChanged: AnyPublisher<SongInfo?, Never> {
         songSubject.eraseToAnyPublisher()

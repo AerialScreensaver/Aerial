@@ -144,7 +144,7 @@ final class LiveFeedTransmuxer {
                     domain: "com.glouel.aerial.transmuxer",
                     code: -10,
                     userInfo: [NSLocalizedDescriptionKey:
-                        "ffmpeg exited (code \(proc.terminationStatus)) before producing a playlist. Last stderr:\n\(tail)"]
+                        String(localized: "ffmpeg exited (code \(proc.terminationStatus)) before producing a playlist. Last stderr:\n\(tail)")]
                 )
             }
             Thread.sleep(forTimeInterval: 0.1)
@@ -154,7 +154,7 @@ final class LiveFeedTransmuxer {
             domain: "com.glouel.aerial.transmuxer",
             code: -11,
             userInfo: [NSLocalizedDescriptionKey:
-                "ffmpeg did not produce a playable playlist within \(Int(timeout))s. Last stderr:\n\(tail)"]
+                String(localized: "ffmpeg did not produce a playable playlist within \(Int(timeout))s. Last stderr:\n\(tail)")]
         )
     }
 
@@ -309,7 +309,7 @@ final class LiveFeedTransmuxerManager {
         }
         guard let ffmpeg = LiveFeedsTooling.shared.ffmpegPath else {
             throw NSError(domain: "com.glouel.aerial.transmuxer", code: -2,
-                          userInfo: [NSLocalizedDescriptionKey: "ffmpeg not found — install via `\(LiveFeedsTooling.installCommand("ffmpeg"))`"])
+                          userInfo: [NSLocalizedDescriptionKey: String(localized: "ffmpeg not found — install via `\(LiveFeedsTooling.installCommand("ffmpeg"))`")])
         }
 
         try LiveFeedsGateway.shared.ensureRunning()

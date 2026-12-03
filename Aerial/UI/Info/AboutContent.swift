@@ -32,7 +32,7 @@ struct AboutContent: View {
     private var versionLine: String {
         let marketing = Helpers.version
         let build = Bundle.main.infoDictionary?["CFBundleVersion"] as? String ?? ""
-        return "Version \(marketing) (\(build))"
+        return String(localized: "Version \(marketing) (\(build))")
     }
 
     var body: some View {

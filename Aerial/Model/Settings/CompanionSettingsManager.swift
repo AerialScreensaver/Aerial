@@ -85,12 +85,12 @@ class CompanionSettingsManager {
         let name = CompanionSettings.fileURL.lastPathComponent
         guard !refusingWrites else {
             errorLog("⚠️ \(name) undecodable — refusing to overwrite it with in-memory defaults")
-            ScreensaverSettingsManager.postWriteFailure("\(name) is unreadable and was left untouched")
+            ScreensaverSettingsManager.postWriteFailure(String(localized: "\(name) is unreadable and was left untouched"))
             return false
         }
         guard store.write(settings, to: CompanionSettings.fileURL) else {
             errorLog("[CompanionSettingsManager] Settings were not saved")
-            ScreensaverSettingsManager.postWriteFailure("\(name) could not be written")
+            ScreensaverSettingsManager.postWriteFailure(String(localized: "\(name) could not be written"))
             return false
         }
         return true

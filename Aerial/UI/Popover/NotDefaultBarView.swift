@@ -10,8 +10,8 @@ import SwiftUI
 /// Blue notification bar nagging that Aerial 4 isn't yet the active wallpaper /
 /// screensaver, with a button that sets it. Used in parallel for both roles.
 struct NotDefaultBarView: View {
-    let message: String
-    var buttonTitle: String = "Set up"
+    let message: LocalizedStringKey
+    var buttonTitle: LocalizedStringKey = "Set up"
     var onAction: () async -> Void
 
     @State private var isWorking = false

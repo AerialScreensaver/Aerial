@@ -109,25 +109,25 @@ enum LegacyMigrationChoice: CaseIterable {
 
     var title: String {
         switch self {
-        case .migrate: return "Migrate"
-        case .keepCustom: return "Keep custom location"
-        case .startFresh: return "Start fresh"
+        case .migrate: return String(localized: "Migrate")
+        case .keepCustom: return String(localized: "Keep custom location")
+        case .startFresh: return String(localized: "Start fresh")
         }
     }
 
     var tagline: String {
         switch self {
-        case .migrate: return "Recommended — carry over videos, sources and settings"
-        case .keepCustom: return "Keep playing from the Aerial 3 cache folder"
-        case .startFresh: return "Nothing is carried over"
+        case .migrate: return String(localized: "Recommended — carry over videos, sources and settings")
+        case .keepCustom: return String(localized: "Keep playing from the Aerial 3 cache folder")
+        case .startFresh: return String(localized: "Nothing is carried over")
         }
     }
 
     var actionButtonTitle: String {
         switch self {
-        case .migrate: return "Migrate Now"
-        case .keepCustom: return "Keep"
-        case .startFresh: return "Start Fresh"
+        case .migrate: return String(localized: "Migrate Now")
+        case .keepCustom: return String(localized: "Keep")
+        case .startFresh: return String(localized: "Start Fresh")
         }
     }
 
@@ -142,20 +142,20 @@ enum LegacyMigrationChoice: CaseIterable {
     func bullets(customCacheFolder: String?) -> [String] {
         switch self {
         case .migrate:
-            var lines = ["Move your downloaded videos and any custom source packs to Aerial 4",
-                         "Carry over some key basic settings"]
+            var lines = [String(localized: "Move your downloaded videos and any custom source packs to Aerial 4"),
+                         String(localized: "Carry over some key basic settings")]
             if let folder = customCacheFolder {
-                lines.insert("Move the videos in `\(folder)` to `\(Cache.defaultCachePath)`", at: 0)
+                lines.insert(String(localized: "Move the videos in `\(folder)` to `\(Cache.defaultCachePath)`"), at: 0)
             }
-            lines.append("The old data is moved (not copied) — disk space is freed automatically")
+            lines.append(String(localized: "The old data is moved (not copied) — disk space is freed automatically"))
             return lines
         case .keepCustom:
-            return ["Aerial keeps playing from `\(customCacheFolder ?? "the Aerial 3 cache folder")`",
-                    "If the wallpaper extension can't read that folder, Aerial offers to move or convert it next",
-                    "Everything else stays where it is"]
+            return [String(localized: "Aerial keeps playing from `\(customCacheFolder ?? String(localized: "the Aerial 3 cache folder"))`"),
+                    String(localized: "If the wallpaper extension can't read that folder, Aerial offers to move or convert it next"),
+                    String(localized: "Everything else stays where it is")]
         case .startFresh:
-            return ["Start Aerial 4 with default settings — nothing is carried over",
-                    "Leave the old data untouched (you can remove it manually later)"]
+            return [String(localized: "Start Aerial 4 with default settings — nothing is carried over"),
+                    String(localized: "Leave the old data untouched (you can remove it manually later)")]
         }
     }
 }
@@ -233,10 +233,10 @@ enum LegacyCacheChoice: CaseIterable {
 
     var title: String {
         switch self {
-        case .convert: return "Move into a disk image"
-        case .moveToDefault: return "Move to the default location"
-        case .useInternal: return "Use the internal cache"
-        case .later: return "Decide later"
+        case .convert: return String(localized: "Move into a disk image")
+        case .moveToDefault: return String(localized: "Move to the default location")
+        case .useInternal: return String(localized: "Use the internal cache")
+        case .later: return String(localized: "Decide later")
         }
     }
 
@@ -244,11 +244,11 @@ enum LegacyCacheChoice: CaseIterable {
         switch self {
         case .convert:
             return LegacyExternalCacheMigration.isOnExternalVolume(folder)
-                ? "Recommended — the videos stay on this drive"
-                : "The videos stay in this folder, inside a disk image"
-        case .moveToDefault: return "Recommended — a quick move on the same disk"
-        case .useInternal: return "The videos stay in the folder, unused"
-        case .later: return "Ask again next time Aerial starts"
+                ? String(localized: "Recommended — the videos stay on this drive")
+                : String(localized: "The videos stay in this folder, inside a disk image")
+        case .moveToDefault: return String(localized: "Recommended — a quick move on the same disk")
+        case .useInternal: return String(localized: "The videos stay in the folder, unused")
+        case .later: return String(localized: "Ask again next time Aerial starts")
         }
     }
 
@@ -256,31 +256,31 @@ enum LegacyCacheChoice: CaseIterable {
     /// page can be left; nil for the ones that just commit on Next.
     var actionButtonTitle: String? {
         switch self {
-        case .convert: return "Convert Now"
-        case .moveToDefault: return "Move Now"
+        case .convert: return String(localized: "Convert Now")
+        case .moveToDefault: return String(localized: "Move Now")
         case .useInternal, .later: return nil
         }
     }
 
     func bullets(folder: String, inventory: LegacyExternalCacheMigration.Inventory) -> [String] {
-        let videos = "\(inventory.count) video\(inventory.count == 1 ? "" : "s") (\(inventory.formattedBytes))"
+        let videos = inventory.count == 1 ? String(localized: "1 video (\(inventory.formattedBytes))") : String(localized: "\(inventory.count) videos (\(inventory.formattedBytes))")
         switch self {
         case .convert:
-            return ["Create **\(ExternalCacheImage.bundleName)** inside `\(folder)`",
-                    "Move the \(videos) into it — nothing is deleted",
-                    "The wallpaper extension plays from the image, attached by Aerial when it starts"]
+            return [String(localized: "Create **\(ExternalCacheImage.bundleName)** inside `\(folder)`"),
+                    String(localized: "Move the \(videos) into it — nothing is deleted"),
+                    String(localized: "The wallpaper extension plays from the image, attached by Aerial when it starts")]
         case .moveToDefault:
-            return ["Move the \(videos) to `\(Cache.defaultCachePath)` — a rename on the same disk, nothing is deleted",
-                    "Move any Expansion packs in `\(folder)/Expansions` back to `\(Cache.defaultSourcesRoot)`",
-                    "Switch off the custom cache location — the wallpaper extension plays from the default cache right away"]
+            return [String(localized: "Move the \(videos) to `\(Cache.defaultCachePath)` — a rename on the same disk, nothing is deleted"),
+                    String(localized: "Move any Expansion packs in `\(folder)/Expansions` back to `\(Cache.defaultSourcesRoot)`"),
+                    String(localized: "Switch off the custom cache location — the wallpaper extension plays from the default cache right away")]
         case .useInternal:
-            return ["Switch the cache back to `\(Cache.defaultCachePath)`",
-                    "Leave the \(videos) in the folder — Settings › Cache can still convert it later",
-                    "Videos are downloaded again to the internal disk as needed"]
+            return [String(localized: "Switch the cache back to `\(Cache.defaultCachePath)`"),
+                    String(localized: "Leave the \(videos) in the folder — Settings › Cache can still convert it later"),
+                    String(localized: "Videos are downloaded again to the internal disk as needed")]
         case .later:
-            return ["Keep the current setting for now",
-                    "Nothing plays on the desktop until the videos are moved or the folder is converted",
-                    "This page comes back the next time Aerial starts"]
+            return [String(localized: "Keep the current setting for now"),
+                    String(localized: "Nothing plays on the desktop until the videos are moved or the folder is converted"),
+                    String(localized: "This page comes back the next time Aerial starts")]
         }
     }
 }
@@ -405,9 +405,9 @@ struct UpgradePromptView: View {
 
     private var buttonTitle: String {
         if needsActionFirst, let action = currentAction {
-            return conversionError == nil ? action : "Retry"
+            return conversionError == nil ? action : String(localized: "Retry")
         }
-        return isLastPage ? "Continue" : "Next"
+        return isLastPage ? String(localized: "Continue") : String(localized: "Next")
     }
 
     var body: some View {
@@ -497,7 +497,7 @@ struct UpgradePromptView: View {
         .frame(width: 720, height: 540)
     }
 
-    private func header(_ title: String, _ subtitle: String) -> some View {
+    private func header(_ title: LocalizedStringKey, _ subtitle: LocalizedStringKey) -> some View {
         VStack(alignment: .leading, spacing: 4) {
             Text(title)
                 .font(.system(size: 20, weight: .semibold))
@@ -538,7 +538,7 @@ struct UpgradePromptView: View {
     private func startLegacyMigration() {
         isConverting = true
         conversionError = nil
-        migrationProgress = "Preparing…"
+        migrationProgress = String(localized: "Preparing…")
         PathMigration.performMigration(
             type: migrationChoice.migrationType,
             progressCallback: { message in
@@ -587,7 +587,7 @@ struct UpgradePromptView: View {
                         conversionStep = step
                     }
                     finishAction(failed: outcome.failed,
-                                 failureText: "\(outcome.failed) video(s) or pack(s) could not be moved into the disk image and stay in the folder. See Settings › Cache.")
+                                 failureText: String(localized: "\(outcome.failed) video(s) or pack(s) could not be moved into the disk image and stay in the folder. See Settings › Cache."))
                 } catch {
                     errorLog("💽 legacy external cache conversion failed for \(folder): \(error.localizedDescription)")
                     conversionStep = nil
@@ -603,7 +603,7 @@ struct UpgradePromptView: View {
                     conversionStep = step
                 }
                 finishAction(failed: outcome.failed,
-                             failureText: "\(outcome.failed) video(s) or pack(s) could not be moved to the default cache and stay in \(folder) — see the log.")
+                             failureText: String(localized: "\(outcome.failed) video(s) or pack(s) could not be moved to the default cache and stay in \(folder) — see the log."))
             }
         case .useInternal, .later:
             isConverting = false
@@ -664,7 +664,7 @@ class UpgradePromptWindowController: NSWindowController {
             backing: .buffered,
             defer: false
         )
-        window.title = "Welcome to Aerial 4.1"
+        window.title = String(localized: "Welcome to Aerial 4.1")
         window.isReleasedWhenClosed = false
         window.center()
 

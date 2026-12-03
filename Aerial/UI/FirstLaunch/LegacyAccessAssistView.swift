@@ -51,13 +51,13 @@ final class LegacyMigrationAssistant: ObservableObject {
             return true
         case .cancelled:
             grantFailed = true
-            note = "No access was granted — try again, or migrate manually."
+            note = String(localized: "No access was granted — try again, or migrate manually.")
             return false
         case .refused(let selectedPath):
             grantFailed = true
             note = selectedPath == LegacyContainerAccess.grantFolderPath
-                ? "macOS still refuses access — you can migrate manually."
-                : "A folder was selected in the panel — try again and click Grant Access without selecting anything."
+                ? String(localized: "macOS still refuses access — you can migrate manually.")
+                : String(localized: "A folder was selected in the panel — try again and click Grant Access without selecting anything.")
             return false
         }
     }
@@ -73,7 +73,7 @@ final class LegacyMigrationAssistant: ObservableObject {
         PathMigration.probeLegacyData()
         let unblocked = !PathMigration.legacyDataFound || PathMigration.legacyDataReadable
         if !unblocked {
-            note = "macOS still refuses access. If you just granted Full Disk Access, quit and reopen Aerial."
+            note = String(localized: "macOS still refuses access. If you just granted Full Disk Access, quit and reopen Aerial.")
         }
         return unblocked
     }
@@ -98,7 +98,7 @@ final class LegacyMigrationAssistant: ObservableObject {
         do {
             try LegacyContainerAccess.prepareStaging()
         } catch {
-            note = "Could not create \(LegacyContainerAccess.stagingPath): \(error.localizedDescription)"
+            note = String(localized: "Could not create \(LegacyContainerAccess.stagingPath): \(error.localizedDescription)")
             return
         }
         note = nil
@@ -110,7 +110,7 @@ final class LegacyMigrationAssistant: ObservableObject {
     /// writes its defaults (never a delete attempt on the container).
     func runStartFresh() {
         note = nil
-        phase = .running("Setting up Aerial 4…")
+        phase = .running(String(localized: "Setting up Aerial 4…"))
         PathMigration.performMigration(type: .startFresh, progressCallback: { _ in }) { [weak self] result in
             DispatchQueue.main.async { self?.finish(result) }
         }
@@ -118,11 +118,11 @@ final class LegacyMigrationAssistant: ObservableObject {
 
     func runStagedMove() {
         guard LegacyContainerAccess.stagingHasContent() else {
-            note = "Nothing found in Aerial-migrate yet — move the old files there first."
+            note = String(localized: "Nothing found in Aerial-migrate yet — move the old files there first.")
             return
         }
         note = nil
-        phase = .running("Moving your data to the new location…")
+        phase = .running(String(localized: "Moving your data to the new location…"))
         PathMigration.performMigration(
             type: .moveStaged(source: LegacyContainerAccess.stagingPath),
             progressCallback: { [weak self] message in
@@ -261,8 +261,8 @@ struct LegacyAccessAssistView: View {
             HStack(alignment: .top, spacing: 12) {
                 FirstLaunchCard(
                     symbol: "sparkles",
-                    title: "Start fresh",
-                    tagline: "Delete the old Aerial folder yourself and begin with a clean Aerial 4.",
+                    title: String(localized: "Start fresh"),
+                    tagline: String(localized: "Delete the old Aerial folder yourself and begin with a clean Aerial 4."),
                     isSelected: model.manualChoice == .startFresh,
                     onSelect: { model.manualChoice = .startFresh; model.note = nil }
                 )
@@ -270,8 +270,8 @@ struct LegacyAccessAssistView: View {
 
                 FirstLaunchCard(
                     symbol: "folder.badge.gearshape",
-                    title: "Move my videos manually",
-                    tagline: "Drag the old files into a folder Aerial can read; Aerial sorts them into place.",
+                    title: String(localized: "Move my videos manually"),
+                    tagline: String(localized: "Drag the old files into a folder Aerial can read; Aerial sorts them into place."),
                     isSelected: model.manualChoice == .moveManually,
                     onSelect: { model.manualChoice = .moveManually; model.note = nil }
                 )
@@ -338,13 +338,13 @@ struct LegacyAccessAssistView: View {
         )
     }
 
-    private func numbered(_ lines: [String]) -> some View {
+    private func numbered(_ lines: [LocalizedStringKey]) -> some View {
         VStack(alignment: .leading, spacing: 4) {
             ForEach(Array(lines.enumerated()), id: \.offset) { index, line in
                 HStack(alignment: .top, spacing: 8) {
                     Text("\(index + 1).")
                         .foregroundColor(.secondary)
-                    Text(.init(line))
+                    Text(line)
                         .fixedSize(horizontal: false, vertical: true)
                 }
                 .font(.system(size: 13))
@@ -371,7 +371,7 @@ struct LegacyAccessAssistView: View {
             Image(systemName: "checkmark.circle.fill")
                 .font(.system(size: 56, weight: .light))
                 .foregroundStyle(.green)
-            Text(model.manualChoice == .startFresh ? "Aerial 4 is ready" : "Migration complete")
+            Text(model.manualChoice == .startFresh ? String(localized: "Aerial 4 is ready") : String(localized: "Migration complete"))
                 .font(.system(size: 26, weight: .semibold))
             Text(summary)
                 .font(.system(size: 13))
@@ -423,11 +423,11 @@ struct LegacyAccessAssistView: View {
 
     // MARK: - Pieces
 
-    private func header(_ title: String, _ subtitle: String) -> some View {
+    private func header(_ title: LocalizedStringKey, _ subtitle: LocalizedStringKey) -> some View {
         VStack(alignment: .leading, spacing: 4) {
             Text(title)
                 .font(.system(size: 20, weight: .semibold))
-            Text(.init(subtitle))
+            Text(subtitle)
                 .font(.system(size: 13))
                 .foregroundColor(.secondary)
                 .fixedSize(horizontal: false, vertical: true)

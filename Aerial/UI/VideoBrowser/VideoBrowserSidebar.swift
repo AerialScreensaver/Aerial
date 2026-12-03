@@ -38,7 +38,7 @@ struct VideoBrowserSidebar: View {
         ScrollView {
             VStack(alignment: .leading, spacing: 4) {
             // DASHBOARD — the default landing view
-            sidebarRow(icon: "house", title: "Home", category: .dashboard)
+            sidebarRow(icon: "house", title: String(localized: "Home"), category: .dashboard)
                 .padding(.top, 12)
 
             Divider()
@@ -93,9 +93,9 @@ struct VideoBrowserSidebar: View {
                 .padding(.horizontal, 16)
                 .padding(.bottom, 4)
 
-            sidebarRow(icon: "film.stack", title: "All Videos", category: .allVideos)
-            sidebarRow(icon: "folder", title: "My Videos", category: .source("My Videos"), showNewBadge: showNewBadge(.myVideos))
-            sidebarRow(icon: "dot.radiowaves.left.and.right", title: "Live Feeds", category: .source("Live Feeds"), showNewBadge: showNewBadge(.liveFeeds))
+            sidebarRow(icon: "film.stack", title: String(localized: "All Videos"), category: .allVideos)
+            sidebarRow(icon: "folder", title: String(localized: "My Videos"), category: .source("My Videos"), showNewBadge: showNewBadge(.myVideos))
+            sidebarRow(icon: "dot.radiowaves.left.and.right", title: String(localized: "Live Feeds"), category: .source("Live Feeds"), showNewBadge: showNewBadge(.liveFeeds))
 
             // Expansions: same DisclosureGroup widget as By Location /
             // By Source below, so the chevron looks identical. The
@@ -104,7 +104,7 @@ struct VideoBrowserSidebar: View {
             // system chevron, plus a selection pill so tapping the
             // row still navigates to the Expansions showcase.
             if installedExpansionSources.isEmpty {
-                sidebarRow(icon: "sparkles", title: "Expansions", category: .expansions, showNewBadge: showNewBadge(.expansions))
+                sidebarRow(icon: "sparkles", title: String(localized: "Expansions"), category: .expansions, showNewBadge: showNewBadge(.expansions))
             } else {
                 DisclosureGroup(isExpanded: $expansionsExpanded) {
                     ForEach(installedExpansionSources, id: \.name) { source in
@@ -142,7 +142,7 @@ struct VideoBrowserSidebar: View {
             // By Scene
             DisclosureGroup {
                 ForEach(SourceScene.allCases, id: \.self) { scene in
-                    sidebarRow(icon: sceneIcon(scene), title: scene.rawValue, category: .scene(scene))
+                    sidebarRow(icon: sceneIcon(scene), title: scene.localizedName, category: .scene(scene))
                         .padding(.leading, 12)
                 }
             } label: {
@@ -152,13 +152,13 @@ struct VideoBrowserSidebar: View {
 
             // By Time of Day
             DisclosureGroup {
-                sidebarRow(icon: "sun.max", title: "Day", category: .timeOfDay("day"))
+                sidebarRow(icon: "sun.max", title: String(localized: "Day"), category: .timeOfDay("day"))
                     .padding(.leading, 12)
-                sidebarRow(icon: "sunrise", title: "Sunrise", category: .timeOfDay("sunrise"))
+                sidebarRow(icon: "sunrise", title: String(localized: "Sunrise"), category: .timeOfDay("sunrise"))
                     .padding(.leading, 12)
-                sidebarRow(icon: "sunset", title: "Sunset", category: .timeOfDay("sunset"))
+                sidebarRow(icon: "sunset", title: String(localized: "Sunset"), category: .timeOfDay("sunset"))
                     .padding(.leading, 12)
-                sidebarRow(icon: "moon.stars", title: "Night", category: .timeOfDay("night"))
+                sidebarRow(icon: "moon.stars", title: String(localized: "Night"), category: .timeOfDay("night"))
                     .padding(.leading, 12)
             } label: {
                 disclosureLabel("By Time of Day", systemImage: "clock")
@@ -184,16 +184,16 @@ struct VideoBrowserSidebar: View {
                 .padding(.vertical, 4)
                 .padding(.horizontal, 12)
 
-            sidebarRow(icon: "arrow.down.circle", title: "Downloaded", category: .downloaded)
-            sidebarRow(icon: "cloud", title: "Not Downloaded", category: .notDownloaded)
-            sidebarRow(icon: "star", title: "Favorites", category: .favorites)
-            sidebarRow(icon: "eye.slash", title: "Hidden", category: .hidden)
+            sidebarRow(icon: "arrow.down.circle", title: String(localized: "Downloaded"), category: .downloaded)
+            sidebarRow(icon: "cloud", title: String(localized: "Not Downloaded"), category: .notDownloaded)
+            sidebarRow(icon: "star", title: String(localized: "Favorites"), category: .favorites)
+            sidebarRow(icon: "eye.slash", title: String(localized: "Hidden"), category: .hidden)
 
             Divider()
                 .padding(.vertical, 4)
                 .padding(.horizontal, 12)
 
-            sidebarRow(icon: "clock.arrow.circlepath", title: "Activity", category: .activity)
+            sidebarRow(icon: "clock.arrow.circlepath", title: String(localized: "Activity"), category: .activity)
 
         }
         }
@@ -281,7 +281,7 @@ struct VideoBrowserSidebar: View {
             .background(Capsule().fill(Color.orange))
     }
 
-    private func disclosureLabel(_ title: String, systemImage: String) -> some View {
+    private func disclosureLabel(_ title: LocalizedStringKey, systemImage: String) -> some View {
         HStack(spacing: 8) {
             Image(systemName: systemImage)
                 .font(.system(size: 15))
@@ -329,10 +329,10 @@ struct VideoBrowserSidebar: View {
     /// viewing modes — reflects the actual mode driving playback.
     private var sharedPlaylistTitle: String {
         switch PrefsDisplays.viewingMode {
-        case .cloned: return "Cloned"
-        case .spanned: return "Spanned"
-        case .mirrored: return "Mirrored"
-        case .independent: return "Now Playing"  // unused; this row is hidden in independent mode
+        case .cloned: return String(localized: "Cloned")
+        case .spanned: return String(localized: "Spanned")
+        case .mirrored: return String(localized: "Mirrored")
+        case .independent: return String(localized: "Now Playing")  // unused; this row is hidden in independent mode
         }
     }
 

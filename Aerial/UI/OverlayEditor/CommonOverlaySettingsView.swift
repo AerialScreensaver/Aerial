@@ -19,7 +19,7 @@ struct CommonOverlaySettingsView: View {
                 Button {
                     instance.fontName = "system"
                 } label: {
-                    fontMenuLabel("System", isSelected: instance.fontName == "system")
+                    fontMenuLabel(String(localized: "System"), isSelected: instance.fontName == "system")
                 }
 
                 Divider()
@@ -107,7 +107,7 @@ struct CommonOverlaySettingsView: View {
 
     /// User-facing name for the current selection; maps the special "system" value.
     private var selectedFontDisplayName: String {
-        instance.fontName == "system" ? "System" : instance.fontName
+        instance.fontName == "system" ? String(localized: "System") : instance.fontName
     }
 
     /// Menu row label with a leading checkmark when it's the active selection.

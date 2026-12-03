@@ -43,7 +43,7 @@ struct UnifiedPaths {
                     alreadyInitialized = true
                 } catch {
                     errorLog("🚀 UnifiedPaths: Failed to recreate companion.json: \(error.localizedDescription)")
-                    showPermissionError(details: "Could not recreate companion.json in \(AerialPaths.baseDirectory)/.\n\nError: \(error.localizedDescription)")
+                    showPermissionError(details: String(localized: "Could not recreate companion.json in \(AerialPaths.baseDirectory)/.\n\nError: \(error.localizedDescription)"))
                     return false
                 }
             } else {
@@ -70,7 +70,7 @@ struct UnifiedPaths {
                     showRenameNotification(newPath: finalRenamedPath)
                 } catch {
                     errorLog("🚀 UnifiedPaths: Failed to rename pre-existing folder: \(error.localizedDescription)")
-                    showPermissionError(details: "Could not rename existing /Users/Shared/Aerial/ folder.\n\nError: \(error.localizedDescription)")
+                    showPermissionError(details: String(localized: "Could not rename existing /Users/Shared/Aerial/ folder.\n\nError: \(error.localizedDescription)"))
                     return false
                 }
             }
@@ -88,7 +88,7 @@ struct UnifiedPaths {
                 )
             } catch {
                 errorLog("🚀 UnifiedPaths: Failed to create base directory: \(error.localizedDescription)")
-                showPermissionError(details: "Could not create /Users/Shared/Aerial/ directory.\n\nError: \(error.localizedDescription)")
+                showPermissionError(details: String(localized: "Could not create /Users/Shared/Aerial/ directory.\n\nError: \(error.localizedDescription)"))
                 return false
             }
 
@@ -100,7 +100,7 @@ struct UnifiedPaths {
                 try "{}\n".write(toFile: markerPath, atomically: true, encoding: .utf8)
             } catch {
                 errorLog("🚀 UnifiedPaths: Failed to create companion.json: \(error.localizedDescription)")
-                showPermissionError(details: "Could not create companion.json marker file.\n\nError: \(error.localizedDescription)")
+                showPermissionError(details: String(localized: "Could not create companion.json marker file.\n\nError: \(error.localizedDescription)"))
                 return false
             }
         }
@@ -165,18 +165,18 @@ struct UnifiedPaths {
     private static func showRenameNotification(newPath: String) {
         DispatchQueue.main.async {
             let alert = NSAlert()
-            alert.messageText = "Existing Folder Renamed"
-            alert.informativeText = """
+            alert.messageText = String(localized: "Existing Folder Renamed")
+            alert.informativeText = String(localized: """
             We found an existing /Users/Shared/Aerial/ folder that wasn't created by Aerial.
 
             To preserve your data, we've renamed it to:
             \(newPath)
 
             Aerial will now use /Users/Shared/Aerial/ for its data.
-            """
+            """)
             alert.alertStyle = .informational
             alert.icon = NSImage(named: NSImage.infoName)
-            alert.addButton(withTitle: "OK")
+            alert.addButton(withTitle: String(localized: "OK"))
             alert.runModal()
         }
     }
@@ -189,8 +189,8 @@ struct UnifiedPaths {
     private static func showPermissionError(details: String) {
         let present = {
             Helpers.showErrorAlert(
-                question: "Cannot Initialize Aerial Directory",
-                text: """
+                question: String(localized: "Cannot Initialize Aerial Directory"),
+                text: String(localized: """
                 Aerial needs to create /Users/Shared/Aerial/ but doesn't have permission.
 
                 This may happen if:
@@ -201,8 +201,8 @@ struct UnifiedPaths {
                 \(details)
 
                 Please check permissions and try again, or contact support.
-                """,
-                button: "Quit"
+                """),
+                button: String(localized: "Quit")
             )
         }
         // swiftlint:disable:next main_queue_sync

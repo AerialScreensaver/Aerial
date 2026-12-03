@@ -47,7 +47,7 @@ final class LiveFeedPreviewWindowController: NSWindowController {
             backing: .buffered,
             defer: false
         )
-        window.title = "Preview — \(feed.displayName)"
+        window.title = String(localized: "Preview — \(feed.displayName)")
         window.contentViewController = hosting
         window.isReleasedWhenClosed = false
         window.minSize = NSSize(width: Self.minWindowWidth, height: Self.minWindowHeight)
@@ -158,7 +158,7 @@ private struct LiveFeedPreviewView: View {
         }
     }
 
-    private func missingToolCard(icon: String, title: String, install: String) -> some View {
+    private func missingToolCard(icon: String, title: LocalizedStringKey, install: String) -> some View {
         VStack(spacing: 8) {
             Image(systemName: icon)
                 .font(.system(size: 40))
@@ -179,9 +179,9 @@ private struct LiveFeedPreviewView: View {
 
     private var resolvingMessage: String {
         switch feed.kind {
-        case .youtube: return "Resolving via yt-dlp…"
-        case .rtsp:    return "Starting ffmpeg transmuxer…"
-        case .hls:     return "Loading…"
+        case .youtube: return String(localized: "Resolving via yt-dlp…")
+        case .rtsp:    return String(localized: "Starting ffmpeg transmuxer…")
+        case .hls:     return String(localized: "Loading…")
         }
     }
 
@@ -423,14 +423,14 @@ private enum PreviewStatus: Equatable {
 
     var label: String {
         switch self {
-        case .idle: return "Idle"
-        case .resolving: return "Resolving…"
-        case .loading: return "Loading…"
-        case .playing: return "Playing"
-        case .stalled: return "Stalled"
-        case .failed: return "Failed"
-        case .missingYtDlp: return "yt-dlp missing"
-        case .missingFfmpeg: return "ffmpeg missing"
+        case .idle: return String(localized: "Idle")
+        case .resolving: return String(localized: "Resolving…")
+        case .loading: return String(localized: "Loading…")
+        case .playing: return String(localized: "Playing")
+        case .stalled: return String(localized: "Stalled")
+        case .failed: return String(localized: "Failed")
+        case .missingYtDlp: return String(localized: "yt-dlp missing")
+        case .missingFfmpeg: return String(localized: "ffmpeg missing")
         }
     }
 

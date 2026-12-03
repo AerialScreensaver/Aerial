@@ -66,8 +66,8 @@ enum LegacyContainerAccess {
     static func requestAccess() -> GrantOutcome {
         debugLog("🚚 Migration: user-intent grant requested for \(grantFolderPath)")
         let panel = NSOpenPanel()
-        panel.message = "Click \"Grant Access\" to let Aerial read the old screen saver's data folder — nothing to select."
-        panel.prompt = "Grant Access"
+        panel.message = String(localized: "Click \"Grant Access\" to let Aerial read the old screen saver's data folder — nothing to select.")
+        panel.prompt = String(localized: "Grant Access")
         panel.canChooseFiles = false
         panel.canChooseDirectories = true
         panel.canCreateDirectories = false
@@ -108,9 +108,9 @@ enum LegacyContainerAccess {
         var errorDescription: String? {
             switch self {
             case .notAPlainDirectory(let path):
-                return "\(path) already exists and is not a plain folder. Remove it, then try again."
+                return String(localized: "\(path) already exists and is not a plain folder. Remove it, then try again.")
             case .notOwnedByUser(let path):
-                return "\(path) belongs to another user. Remove it, then try again."
+                return String(localized: "\(path) belongs to another user. Remove it, then try again.")
             }
         }
     }

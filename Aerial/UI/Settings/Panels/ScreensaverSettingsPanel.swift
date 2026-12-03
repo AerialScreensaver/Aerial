@@ -85,7 +85,7 @@ struct ScreensaverSettingsPanel: View {
                     Text("Turn display off after")
                         .font(.system(size: 14, weight: .medium))
                     Spacer()
-                    Text(displaySleepMinutes.map { Self.idleTitle($0 * 60) } ?? "Unknown")
+                    Text(displaySleepMinutes.map { Self.idleTitle($0 * 60) } ?? String(localized: "Unknown"))
                         .font(.system(size: 14))
                         .foregroundColor(.secondary)
                     Button("Open Lock Screen Settings…") {
@@ -119,11 +119,11 @@ struct ScreensaverSettingsPanel: View {
     }
 
     private static func idleTitle(_ seconds: Int) -> String {
-        if seconds == 0 { return "Never" }
-        if seconds < 60 { return "\(seconds) seconds" }
-        if seconds % 3600 == 0 { let h = seconds / 3600; return "\(h) hour\(h == 1 ? "" : "s")" }
+        if seconds == 0 { return String(localized: "Never") }
+        if seconds < 60 { return String(localized: "\(seconds) seconds") }
+        if seconds % 3600 == 0 { let h = seconds / 3600; return h == 1 ? String(localized: "1 hour") : String(localized: "\(h) hours") }
         let m = seconds / 60
-        return "\(m) minute\(m == 1 ? "" : "s")"
+        return m == 1 ? String(localized: "1 minute") : String(localized: "\(m) minutes")
     }
 
     // MARK: - Playback

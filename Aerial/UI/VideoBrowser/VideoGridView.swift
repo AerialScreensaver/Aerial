@@ -306,8 +306,8 @@ struct VideoGridView: View {
     private var myVideosHeader: some View {
         ContentHeader(
             icon: "film.stack",
-            title: "My Videos",
-            description: "You can add your own videos here, or copy them manually in `/Users/Shared/Aerial/My Videos/`. Files cannot be played from other locations because of security restrictions in macOS."
+            title: String(localized: "My Videos"),
+            description: String(localized: "You can add your own videos here, or copy them manually in `/Users/Shared/Aerial/My Videos/`. Files cannot be played from other locations because of security restrictions in macOS.")
         ) {
             PlayViewButton(state: state)
             downloadAllButtonIfNeeded
@@ -362,14 +362,14 @@ struct VideoGridView: View {
     private func categoryHeader() -> AnyView? {
         let (icon, title): (String, String)
         switch state.selectedSidebarItem {
-        case .allVideos: (icon, title) = ("film.stack", "All Videos")
+        case .allVideos: (icon, title) = ("film.stack", String(localized: "All Videos"))
         case .location(let name): (icon, title) = ("mappin", name)
-        case .scene(let scene): (icon, title) = (sceneIcon(scene), scene.rawValue)
-        case .timeOfDay(let slug): (icon, title) = (timeOfDayIcon(slug), slug.capitalized)
-        case .downloaded: (icon, title) = ("arrow.down.circle", "Downloaded")
-        case .notDownloaded: (icon, title) = ("cloud", "Not Downloaded")
-        case .favorites: (icon, title) = ("star", "Favorites")
-        case .hidden: (icon, title) = ("eye.slash", "Hidden")
+        case .scene(let scene): (icon, title) = (sceneIcon(scene), scene.localizedName)
+        case .timeOfDay(let slug): (icon, title) = (timeOfDayIcon(slug), localizedTimeOfDay(slug))
+        case .downloaded: (icon, title) = ("arrow.down.circle", String(localized: "Downloaded"))
+        case .notDownloaded: (icon, title) = ("cloud", String(localized: "Not Downloaded"))
+        case .favorites: (icon, title) = ("star", String(localized: "Favorites"))
+        case .hidden: (icon, title) = ("eye.slash", String(localized: "Hidden"))
         default: return nil
         }
 
@@ -609,7 +609,9 @@ struct VideoGridView: View {
             if !rejectedExtensions.isEmpty {
                 let formats = rejectedExtensions.sorted().map { ".\($0)" }.joined(separator: ", ")
                 let count = rejectedExtensions.count
-                myVideosVM.showError("File type\(count == 1 ? "" : "s") not supported: \(formats)")
+                myVideosVM.showError(count == 1
+                    ? String(localized: "File type not supported: \(formats)")
+                    : String(localized: "File types not supported: \(formats)"))
             }
         }
     }

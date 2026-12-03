@@ -22,7 +22,7 @@ struct NightShift {
             return (nightShiftAvailable,
                     nightShiftAvailable ? nightShiftSunrise : nil,
                     nightShiftAvailable ? nightShiftSunset : nil,
-                    nightShiftAvailable ? nil : "Night Shift unavailable (cached)")
+                    nightShiftAvailable ? nil : String(localized: "Night Shift unavailable (cached)"))
         }
 
         let cbdpath = "/usr/libexec/corebrightnessdiag"
@@ -34,7 +34,7 @@ struct NightShift {
             // We get a couple of lines of output on unsupported Macs
             isNightShiftDataCached = true
             nightShiftAvailable = false
-            return (false, nil, nil, "Your Mac does not support Night Shift")
+            return (false, nil, nil, String(localized: "Your Mac does not support Night Shift"))
         }
         var sunrise: Date?, sunset: Date?
 
@@ -63,7 +63,7 @@ struct NightShift {
         isNightShiftDataCached = true
         nightShiftAvailable = false
         warnLog("Location services may be disabled, Night Shift can't detect Sunrise and Sunset times without them")
-        return (false, nil, nil, "Location services may be disabled")
+        return (false, nil, nil, String(localized: "Location services may be disabled"))
     }
 
     // Helpers

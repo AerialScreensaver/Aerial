@@ -54,21 +54,21 @@ struct TimeSettingsPanel: View {
     }()
 
     private let solarModeOptions: [(label: String, value: Int)] = [
-        ("Strict (0°)", SolarMode.strict.rawValue),
-        ("Official (0.83°)", SolarMode.official.rawValue),
-        ("Civil (6°)", SolarMode.civil.rawValue),
-        ("Nautical (12°)", SolarMode.nautical.rawValue),
-        ("Astronomical (18°)", SolarMode.astronomical.rawValue),
+        (String(localized: "Strict (0°)"), SolarMode.strict.rawValue),
+        (String(localized: "Official (0.83°)"), SolarMode.official.rawValue),
+        (String(localized: "Civil (6°)"), SolarMode.civil.rawValue),
+        (String(localized: "Nautical (12°)"), SolarMode.nautical.rawValue),
+        (String(localized: "Astronomical (18°)"), SolarMode.astronomical.rawValue),
     ]
 
     private let sunEventWindowOptions: [(label: String, value: Int)] = [
-        ("1 hour", 3600),
-        ("1 hour 30 min", 5400),
-        ("2 hours", 7200),
-        ("2 hours 30 min", 9000),
-        ("3 hours", 10800),
-        ("3 hours 30 min", 12600),
-        ("4 hours", 14400),
+        (String(localized: "1 hour"), 3600),
+        (String(localized: "1 hour 30 min"), 5400),
+        (String(localized: "2 hours"), 7200),
+        (String(localized: "2 hours 30 min"), 9000),
+        (String(localized: "3 hours"), 10800),
+        (String(localized: "3 hours 30 min"), 12600),
+        (String(localized: "4 hours"), 14400),
     ]
 
     private var currentTimeMode: TimeMode {
@@ -353,7 +353,7 @@ struct TimeSettingsPanel: View {
 
     // MARK: - Radio Row
 
-    private func radioRow(mode: TimeMode, icon: String, label: String, disabled: Bool = false) -> some View {
+    private func radioRow(mode: TimeMode, icon: String, label: LocalizedStringKey, disabled: Bool = false) -> some View {
         Button {
             if !disabled {
                 selectedMode = mode.rawValue
@@ -383,22 +383,22 @@ struct TimeSettingsPanel: View {
             let dateFormatter = DateFormatter()
             dateFormatter.dateFormat = DateFormatter.dateFormat(fromTemplate: "j:mm:ss", options: 0, locale: Locale.current)
             nightShiftAvailable = true
-            nightShiftStatus = "Today's sunrise: " + dateFormatter.string(from: sunriseDate) + "  Today's sunset: " + dateFormatter.string(from: sunsetDate)
+            nightShiftStatus = String(localized: "Today's sunrise: \(dateFormatter.string(from: sunriseDate))  Today's sunset: \(dateFormatter.string(from: sunsetDate))")
         } else {
             NightShift.isNightShiftDataCached = true
             nightShiftAvailable = false
-            nightShiftStatus = errorMessage ?? "Night Shift is not available"
+            nightShiftStatus = errorMessage ?? String(localized: "Night Shift is not available")
         }
     }
 
     private func testLocation() {
         Locations.sharedInstance.getCoordinates(failure: { error in
-            locationResultText = "Make sure you enabled location services on your Mac, and that Aerial is allowed to use your location."
+            locationResultText = String(localized: "Make sure you enabled location services on your Mac, and that Aerial is allowed to use your location.")
             showLocationError = true
         }, success: { coordinates in
             let lat = String(format: "%.2f", coordinates.latitude)
             let lon = String(format: "%.2f", coordinates.longitude)
-            locationResultText = "Aerial can access your location (latitude: \(lat), longitude: \(lon)) and will use it to show you the correct videos."
+            locationResultText = String(localized: "Aerial can access your location (latitude: \(lat), longitude: \(lon)) and will use it to show you the correct videos.")
             showLocationSuccess = true
             refreshTimeBar()
         })
@@ -549,7 +549,7 @@ struct TimeBarView: View {
         }
     }
 
-    private func legendItem(color: Color, label: String) -> some View {
+    private func legendItem(color: Color, label: LocalizedStringKey) -> some View {
         HStack(spacing: 4) {
             RoundedRectangle(cornerRadius: 3)
                 .fill(color)

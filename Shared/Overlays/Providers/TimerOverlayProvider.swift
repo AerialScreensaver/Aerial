@@ -69,7 +69,7 @@ private struct TimerOverlayContent: View {
             formatter.maximumUnitCount = 2
         }
 
-        return formatter.string(from: max(interval, 0)) ?? "0 seconds"
+        return formatter.string(from: max(interval, 0)) ?? String(localized: "0 seconds")
     }
 }
 

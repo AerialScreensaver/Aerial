@@ -143,20 +143,20 @@ struct PlaylistSectionView: View {
                 HStack(spacing: 4) {
                     cycleModeButton(.loop, icon: "repeat",
                                     help: "Loop: replays the same order.",
-                                    label: "Loop")
+                                    label: String(localized: "Loop"))
                     cycleModeButton(.shuffle, icon: "shuffle",
                                     help: "Shuffle: plays in a random order, reshuffled now and on each loop.",
-                                    label: "Shuffle")
+                                    label: String(localized: "Shuffle"))
                     cycleModeButton(.repeatOne, icon: "repeat.1",
                                     help: "Loop One: keeps replaying the current video.",
-                                    label: "Loop One")
+                                    label: String(localized: "Loop One"))
                 }
             }
         }
     }
 
     private func cycleModeButton(_ mode: PlaylistCycleMode, icon: String,
-                                 help: String, label: String) -> some View {
+                                 help: LocalizedStringKey, label: String) -> some View {
         Button(action: {
             guard cycleMode != mode else { return }
             cycleMode = mode
@@ -316,9 +316,9 @@ struct PlaylistSectionView: View {
 
     private var playlistAccessibilityLabel: String {
         let total = entries.count + uncachedEntries.count
-        if total == 0 { return "Playlist, empty" }
-        if total == 1 { return "Playlist, 1 video" }
-        return "Playlist, \(total) videos"
+        if total == 0 { return String(localized: "Playlist, empty") }
+        if total == 1 { return String(localized: "Playlist, 1 video") }
+        return String(localized: "Playlist, \(total) videos")
     }
 
     // MARK: - Individual Thumbnail
@@ -380,11 +380,11 @@ struct PlaylistSectionView: View {
                         : isCameraPaused ? "video.fill"
                         : (playbackManager.isPaused ? "play.fill" : "pause.fill")
                     let label: String = isBatteryPaused
-                        ? "Resume (paused on battery)"
-                        : thermalCause == .thermalPressure ? "Resume (paused — thermal pressure)"
-                        : thermalCause == .lowPowerMode ? "Resume (paused — Low Power Mode)"
-                        : isCameraPaused ? "Resume (paused — camera in use)"
-                        : (playbackManager.isPaused ? "Resume" : "Pause")
+                        ? String(localized: "Resume (paused on battery)")
+                        : thermalCause == .thermalPressure ? String(localized: "Resume (paused — thermal pressure)")
+                        : thermalCause == .lowPowerMode ? String(localized: "Resume (paused — Low Power Mode)")
+                        : isCameraPaused ? String(localized: "Resume (paused — camera in use)")
+                        : (playbackManager.isPaused ? String(localized: "Resume") : String(localized: "Pause"))
                     Button(action: { playbackManager.togglePause() }) {
                         Image(systemName: icon)
                             .font(.system(size: 20, weight: .semibold))
@@ -460,7 +460,7 @@ struct PlaylistSectionView: View {
         let title = entry.secondaryName.isEmpty ? entry.videoName : entry.secondaryName
         let total = entries.count
         if total <= 1 { return title }
-        return "\(title), \(index + 1) of \(total)"
+        return String(localized: "\(title), \(index + 1) of \(total)")
     }
 
     // MARK: - Uncached Thumbnail
@@ -540,7 +540,7 @@ struct PlaylistSectionView: View {
         .accessibilityElement(children: .combine)
         .accessibilityLabel({
             let title = entry.secondaryName.isEmpty ? entry.videoName : entry.secondaryName
-            return "\(title), not downloaded"
+            return String(localized: "\(title), not downloaded")
         }())
     }
 

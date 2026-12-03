@@ -250,7 +250,7 @@ struct FirstLaunchWizardView: View {
                     Button("Back") { state.goBack() }
                         .keyboardShortcut(.cancelAction)
                 }
-                Button(state.isLastStep ? "Get Started" : "Next") {
+                Button(state.isLastStep ? String(localized: "Get Started") : String(localized: "Next")) {
                     handleAdvance()
                 }
                 .keyboardShortcut(.defaultAction)

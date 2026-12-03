@@ -43,9 +43,9 @@ enum DiagnosticsExporter {
     @MainActor
     static func exportInteractively() {
         let panel = NSSavePanel()
-        panel.title = "Export Diagnostics"
-        panel.message = "Saves a zip of Aerial's logs and settings to attach to a bug report."
-        panel.prompt = "Export"
+        panel.title = String(localized: "Export Diagnostics")
+        panel.message = String(localized: "Saves a zip of Aerial's logs and settings to attach to a bug report.")
+        panel.prompt = String(localized: "Export")
         panel.allowedContentTypes = [.zip]
         panel.nameFieldStringValue = defaultArchiveName()
         panel.directoryURL = FileManager.default.urls(for: .desktopDirectory, in: .userDomainMask).first
@@ -69,7 +69,7 @@ enum DiagnosticsExporter {
                 errorLog("🩺 Diagnostics export failed: \(error.localizedDescription)")
                 DispatchQueue.main.async {
                     Helpers.showErrorAlert(
-                        question: "Diagnostics export failed",
+                        question: String(localized: "Diagnostics export failed"),
                         text: error.localizedDescription
                     )
                 }
@@ -137,7 +137,7 @@ enum DiagnosticsExporter {
                         bundleDir.path, destination.path]
         )
         guard fm.fileExists(atPath: destination.path) else {
-            throw ExportError(message: "Could not create the archive. \(result ?? "")")
+            throw ExportError(message: String(localized: "Could not create the archive. \(result ?? "")"))
         }
     }
 

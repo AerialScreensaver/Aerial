@@ -96,7 +96,7 @@ struct GlobalSearchSourceCard: View {
         return HStack(spacing: 6) {
             Image(systemName: group.isInstalled ? "checkmark.circle.fill" : "arrow.down.circle")
                 .font(.system(size: 13, weight: .semibold))
-            Text(group.isInstalled ? "Installed" : "Available")
+            Text(group.isInstalled ? String(localized: "Installed") : String(localized: "Available"))
                 .font(.system(size: 14, weight: .medium))
         }
         .foregroundColor(tint)

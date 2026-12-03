@@ -27,7 +27,7 @@ struct SourceList {
     static let appleMacSourceName = "macOS"
     static let appleMacFeedVersion = "macOS 27"
     static let macOS = Source(name: appleMacSourceName,
-                        description: "High framerate videos from Apple's \(appleMacFeedVersion) feed",
+                        description: String(localized: "High framerate videos from Apple's \(appleMacFeedVersion) feed"),
                         manifestUrl: "https://sylvan.apple.com/itunes-assets/Aerials126/v4/82/2e/34/822e344c-f5d2-878c-3d56-508d5b09ed61/resources-27-0-1.tar",
                         type: .macOS,
                         scenes: [.nature, .city, .space, .sea],
@@ -38,7 +38,7 @@ struct SourceList {
 
     // This is the current one until next fall (but we have a hard time finding those)
     static let tvOS26 = Source(name: "tvOS 26",
-                        description: "Apple TV screensavers from tvOS 26",
+                        description: String(localized: "Apple TV screensavers from tvOS 26"),
                         manifestUrl: "https://sylvan.apple.com/itunes-assets/Aerials126/v4/c0/45/d9/c045d9d0-9606-1535-62fe-189edb4f79eb/resources-atv-23J-2.tar",
                         type: .macOS,
                         scenes: [.nature, .city, .space, .sea],
@@ -48,7 +48,7 @@ struct SourceList {
 
     // Legacy sources - TODO we really need to remove that one now.
     static let tvOS13 = Source(name: "tvOS 13",
-                        description: "Apple TV screensavers from tvOS 13",
+                        description: String(localized: "Apple TV screensavers from tvOS 13"),
                         manifestUrl: "https://sylvan.apple.com/Aerials/resources-13.tar",
                         type: .tvOS12,
                         scenes: [.nature, .city, .space, .sea],
@@ -287,7 +287,7 @@ struct SourceList {
             debugLog("Creating My Videos source")
 
             let source = Source(name: folderName,
-                               description: "Videos from /Users/Shared/Aerial/My Videos/",
+                               description: String(localized: "Videos from /Users/Shared/Aerial/My Videos/"),
                                manifestUrl: folderPath,
                                type: .local,
                                scenes: [.nature],
@@ -449,8 +449,8 @@ struct SourceList {
                 if let error = error {
                     debugLog("Can't load file, possible firewall issue")
                     DispatchQueue.main.async {
-                        Aerial.helper.showErrorAlert(question: "An error occured loading the file",
-                            text: "Please check your network connection, firewall, and try again. \n\nError : \(error.localizedDescription)")
+                        Aerial.helper.showErrorAlert(question: String(localized: "An error occured loading the file"),
+                            text: String(localized: "Please check your network connection, firewall, and try again. \n\nError : \(error.localizedDescription)"))
                     }
                     return
                 }
@@ -458,8 +458,8 @@ struct SourceList {
                     debugLog("No HTTP response")
 
                     DispatchQueue.main.async {
-                        Aerial.helper.showErrorAlert(question: "No HTTP Response",
-                                              text: "Please check your network connection, firewall, and try again.")
+                        Aerial.helper.showErrorAlert(question: String(localized: "No HTTP Response"),
+                                              text: String(localized: "Please check your network connection, firewall, and try again."))
                     }
                     return
                 }
@@ -468,16 +468,16 @@ struct SourceList {
                     DispatchQueue.main.async {
                         debugLog("HTTP error")
 
-                        Aerial.helper.showErrorAlert(question: "HTTP Error",
-                            text: "Please verify the URL (and check your network connexion and firewall). HTTP error: \(response.statusCode)")
+                        Aerial.helper.showErrorAlert(question: String(localized: "HTTP Error"),
+                            text: String(localized: "Please verify the URL (and check your network connexion and firewall). HTTP error: \(response.statusCode)"))
                     }
                     return
                 } else {
                     DispatchQueue.main.async {
                         debugLog("Incorect JSON format")
 
-                        Aerial.helper.showErrorAlert(question: "Incorrect JSON Format",
-                                              text: "Your URL was valid, but the file is not in the correct format. Please check the URL.")
+                        Aerial.helper.showErrorAlert(question: String(localized: "Incorrect JSON Format"),
+                                              text: String(localized: "Your URL was valid, but the file is not in the correct format. Please check the URL."))
                     }
                     return
                 }

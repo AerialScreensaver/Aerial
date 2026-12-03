@@ -68,15 +68,15 @@ struct DesktopSettingsPanel: View {
     @State private var showRestartButton = false
 
     private let autoAdvanceIntervals: [(label: String, minutes: Int)] = [
-        ("15 minutes", 15),
-        ("30 minutes", 30),
-        ("1 hour", 60),
-        ("2 hours", 120),
-        ("3 hours", 180),
-        ("4 hours", 240),
-        ("8 hours", 480),
-        ("12 hours", 720),
-        ("Daily", 1440),
+        (String(localized: "15 minutes"), 15),
+        (String(localized: "30 minutes"), 30),
+        (String(localized: "1 hour"), 60),
+        (String(localized: "2 hours"), 120),
+        (String(localized: "3 hours"), 180),
+        (String(localized: "4 hours"), 240),
+        (String(localized: "8 hours"), 480),
+        (String(localized: "12 hours"), 720),
+        (String(localized: "Daily"), 1440),
     ]
 
     var body: some View {
@@ -251,7 +251,7 @@ struct DesktopSettingsPanel: View {
                                         .foregroundColor(.secondary)
                                         .frame(width: 32, alignment: .trailing)
                                     if screen.coverage >= autoPauseThreshold {
-                                        Text(isShared ? "would pause all" : "would pause")
+                                        Text(isShared ? String(localized: "would pause all") : String(localized: "would pause"))
                                             .font(.system(size: 11, weight: .medium))
                                             .foregroundColor(.orange)
                                     } else if isShared && anyWouldPause {
@@ -647,7 +647,7 @@ struct DesktopSettingsPanel: View {
         }
     }
 
-    private func extensionStatusText(_ text: String, warning: Bool) -> some View {
+    private func extensionStatusText(_ text: LocalizedStringKey, warning: Bool) -> some View {
         HStack(alignment: .firstTextBaseline, spacing: 6) {
             if warning {
                 Image(systemName: "exclamationmark.triangle.fill")

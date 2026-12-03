@@ -129,7 +129,9 @@ struct StorageSettingsPanel: View {
                         HStack(spacing: 6) {
                             Image(systemName: "internaldrive")
                                 .foregroundColor(.secondary)
-                            Text("macOS has downloaded \(macOSVideoCount) video\(macOSVideoCount == 1 ? "" : "s"), using \(ByteCountFormatter.string(fromByteCount: macOSVideoBytes, countStyle: .file)).")
+                            (macOSVideoCount == 1
+                                ? Text("macOS has downloaded 1 video, using \(ByteCountFormatter.string(fromByteCount: macOSVideoBytes, countStyle: .file)).")
+                                : Text("macOS has downloaded \(macOSVideoCount) videos, using \(ByteCountFormatter.string(fromByteCount: macOSVideoBytes, countStyle: .file))."))
                                 .font(.system(size: 13))
                         }
                     } else {
