@@ -23,7 +23,7 @@ struct DashboardView: View {
             VStack(alignment: .leading, spacing: 16) {
                 ContentHeader(
                     icon: "house",
-                    title: "Home",
+                    title: String(localized: "Home"),
                     description: model.modeDescription(model.viewingMode)
                 ) {
                     DashboardModeSwitcher(current: model.viewingMode) { newMode in

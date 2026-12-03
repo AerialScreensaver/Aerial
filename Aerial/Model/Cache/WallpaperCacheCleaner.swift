@@ -108,8 +108,8 @@ final class WallpaperCacheCleaner {
     func requestAccess() async -> Bool {
         guard #available(macOS 26.0, *) else { return false }
         let panel = NSOpenPanel()
-        panel.message = "To automatically clean macOS's wallpaper cache, click \"Allow Access\" below."
-        panel.prompt = "Allow Access"
+        panel.message = String(localized: "To automatically clean macOS's wallpaper cache, click \"Allow Access\" below.")
+        panel.prompt = String(localized: "Allow Access")
         panel.canChooseFiles = false
         panel.canChooseDirectories = true
         panel.canCreateDirectories = false

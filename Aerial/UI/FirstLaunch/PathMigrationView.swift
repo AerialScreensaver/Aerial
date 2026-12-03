@@ -46,7 +46,7 @@ struct PathMigrationView: View {
                 .resizable()
                 .frame(width: 64, height: 64)
 
-            Text(isCustomCacheUser ? "Custom cache location found" : "Aerial Data Migration")
+            Text(isCustomCacheUser ? String(localized: "Custom cache location found") : String(localized: "Aerial Data Migration"))
                 .font(.title)
                 .fontWeight(.bold)
 
@@ -110,7 +110,7 @@ struct PathMigrationView: View {
                 .resizable()
                 .frame(width: 64, height: 64)
 
-            Text(success ? "Migration Complete" : "Migration Failed")
+            Text(success ? String(localized: "Migration Complete") : String(localized: "Migration Failed"))
                 .font(.title2)
                 .fontWeight(.semibold)
 
@@ -140,7 +140,7 @@ struct PathMigrationView: View {
     // MARK: - Actions
 
     private func startMigration(type: MigrationType) {
-        viewState = .migrating(message: "Preparing migration...")
+        viewState = .migrating(message: String(localized: "Preparing migration..."))
 
         onMigrate(type, { progressMessage in
             DispatchQueue.main.async {
@@ -157,11 +157,11 @@ struct PathMigrationView: View {
 
     private func confirmStartFresh() {
         let alert = NSAlert()
-        alert.messageText = "Start Fresh?"
-        alert.informativeText = "Your existing data will remain in the old location but won't be used. You can delete it manually later if desired."
+        alert.messageText = String(localized: "Start Fresh?")
+        alert.informativeText = String(localized: "Your existing data will remain in the old location but won't be used. You can delete it manually later if desired.")
         alert.alertStyle = .informational
-        alert.addButton(withTitle: "Start Fresh")
-        alert.addButton(withTitle: "Cancel")
+        alert.addButton(withTitle: String(localized: "Start Fresh"))
+        alert.addButton(withTitle: String(localized: "Cancel"))
 
         if alert.runModal() == .alertFirstButtonReturn {
             startMigration(type: .startFresh)
@@ -178,7 +178,7 @@ struct PathMigrationView: View {
             errorLog("Migration failed:\n\(log)")
 
         case .skipped:
-            viewState = .complete(success: true, message: "Migration skipped.")
+            viewState = .complete(success: true, message: String(localized: "Migration skipped."))
         }
     }
 }

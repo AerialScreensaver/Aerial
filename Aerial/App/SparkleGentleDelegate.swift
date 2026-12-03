@@ -72,8 +72,8 @@ final class SparkleGentleDelegate: NSObject, ObservableObject, SPUUpdaterDelegat
 
         // Post a user notification
         requestNotification(
-            title: "Aerial Update Available",
-            body: "A new version of Aerial is ready to install."
+            title: String(localized: "Aerial Update Available"),
+            body: String(localized: "A new version of Aerial is ready to install.")
         )
     }
 

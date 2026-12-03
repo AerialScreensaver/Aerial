@@ -382,7 +382,7 @@ class OverlayState: ObservableObject {
     private func makeVersionBannerText() -> String {
         let version = Bundle.main.infoDictionary?["CFBundleShortVersionString"] as? String ?? "1.0"
         let build = Bundle.main.infoDictionary?["CFBundleVersion"] as? String ?? "1"
-        return "Version \(version) (\(build))"
+        return String(localized: "Version \(version) (\(build))")
     }
 
     /// Shows version banner for the config-based rendering path.

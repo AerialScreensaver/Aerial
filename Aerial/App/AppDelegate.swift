@@ -482,10 +482,10 @@ class AppDelegate: NSObject, NSApplicationDelegate {
 
             NSApp.activate(ignoringOtherApps: true)
             let result = Helpers.showAlert(
-                question: "Oops",
-                text: "version 3.9.9alpha2 put some files in the wrong place in your Application Support directory, do you want me to remove them? You can also do that manually if you prefer.",
-                button1: "Yes, remove them",
-                button2: "No, I'll do it manually"
+                question: String(localized: "Oops"),
+                text: String(localized: "version 3.9.9alpha2 put some files in the wrong place in your Application Support directory, do you want me to remove them? You can also do that manually if you prefer."),
+                button1: String(localized: "Yes, remove them"),
+                button2: String(localized: "No, I'll do it manually")
             )
 
             if result {
@@ -496,8 +496,8 @@ class AppDelegate: NSObject, NSApplicationDelegate {
                 } catch {
                     errorLog("Failed to remove mistaken folder: \(error)")
                     Helpers.showErrorAlert(
-                        question: "Cleanup Failed",
-                        text: "Could not remove the folder at ~/Library/Application Support/Aerial. You may need to delete it manually.\n\nError: \(error.localizedDescription)"
+                        question: String(localized: "Cleanup Failed"),
+                        text: String(localized: "Could not remove the folder at ~/Library/Application Support/Aerial. You may need to delete it manually.\n\nError: \(error.localizedDescription)")
                     )
                 }
             } else {
@@ -511,7 +511,7 @@ class AppDelegate: NSObject, NSApplicationDelegate {
             let info = try Bundle.main.bundleURL.resourceValues(forKeys: [.volumeNameKey])
             if let volume = info.volumeName {
                 if volume.starts(with: "Aerial") {
-                    Helpers.showErrorAlert(question: "Oops", text: "Aerial can only be run from the Applications folder. Drag Aerial to Applications, then open Applications and run it again.", button: "Ok")
+                    Helpers.showErrorAlert(question: String(localized: "Oops"), text: String(localized: "Aerial can only be run from the Applications folder. Drag Aerial to Applications, then open Applications and run it again."), button: String(localized: "Ok"))
                     
                     NSApplication.shared.terminate(self)
                 }

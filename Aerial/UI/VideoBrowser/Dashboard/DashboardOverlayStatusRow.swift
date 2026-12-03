@@ -39,9 +39,9 @@ struct DashboardOverlayStatusRow: View {
 
     private var label: String {
         if perScreen {
-            return screenUUID == nil ? "Overlays: per-screen" : "Overlays for this display"
+            return screenUUID == nil ? String(localized: "Overlays: per-screen") : String(localized: "Overlays for this display")
         }
-        return "Overlays shared across all displays"
+        return String(localized: "Overlays shared across all displays")
     }
 
     private func openEditor() {

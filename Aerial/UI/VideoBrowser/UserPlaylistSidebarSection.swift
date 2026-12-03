@@ -91,7 +91,7 @@ struct UserPlaylistSidebarSection: View {
 
     private func importPlaylist() {
         let panel = NSOpenPanel()
-        panel.message = "Choose an exported Aerial playlist (.json)"
+        panel.message = String(localized: "Choose an exported Aerial playlist (.json)")
         panel.allowedContentTypes = [.json]
         panel.allowsMultipleSelection = false
         panel.canChooseDirectories = false
@@ -103,10 +103,10 @@ struct UserPlaylistSidebarSection: View {
             state.clearSelection()
             state.selectedSidebarItem = .userPlaylist(id: result.summary.id)
             if result.unresolvedCount > 0 {
-                importMessage = "Imported \"\(result.summary.name)\" — \(result.unresolvedCount) of \(result.totalCount) videos aren't in your library. Local videos from another Mac can't be matched; Apple videos will download when played."
+                importMessage = String(localized: "Imported \"\(result.summary.name)\" — \(result.unresolvedCount) of \(result.totalCount) videos aren't in your library. Local videos from another Mac can't be matched; Apple videos will download when played.")
             }
         } catch {
-            importMessage = "Couldn't import this file: \(error.localizedDescription)"
+            importMessage = String(localized: "Couldn't import this file: \(error.localizedDescription)")
         }
     }
 
@@ -114,9 +114,9 @@ struct UserPlaylistSidebarSection: View {
         guard let data = UserPlaylistManager.shared.exportData(id: summary.id) else { return }
 
         let panel = NSSavePanel()
-        panel.title = "Export Playlist"
-        panel.message = "Save \"\(summary.name)\" as a shareable playlist file."
-        panel.prompt = "Export"
+        panel.title = String(localized: "Export Playlist")
+        panel.message = String(localized: "Save \"\(summary.name)\" as a shareable playlist file.")
+        panel.prompt = String(localized: "Export")
         panel.allowedContentTypes = [.json]
         panel.nameFieldStringValue = "\(summary.name).aerial-playlist.json"
         panel.directoryURL = FileManager.default.urls(for: .desktopDirectory, in: .userDomainMask).first
@@ -126,7 +126,7 @@ struct UserPlaylistSidebarSection: View {
             try data.write(to: url, options: .atomic)
             NSWorkspace.shared.activateFileViewerSelecting([url])
         } catch {
-            importMessage = "Couldn't export: \(error.localizedDescription)"
+            importMessage = String(localized: "Couldn't export: \(error.localizedDescription)")
         }
     }
 

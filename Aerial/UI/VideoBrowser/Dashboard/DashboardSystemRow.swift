@@ -75,8 +75,8 @@ struct DashboardSystemRow: View {
                     .foregroundColor(.secondary)
                 VStack(alignment: .leading, spacing: 6) {
                     Text(isScreensaverSet
-                         ? "Aerial runs as your screensaver via the wallpaper extension."
-                         : "Aerial isn't set as your screensaver yet.")
+                         ? String(localized: "Aerial runs as your screensaver via the wallpaper extension.")
+                         : String(localized: "Aerial isn't set as your screensaver yet."))
                         .font(.system(size: 12))
                         .foregroundColor(.secondary)
                         .fixedSize(horizontal: false, vertical: true)
@@ -160,7 +160,7 @@ struct DashboardSystemRow: View {
                         .frame(width: 22)
                 }
                 .buttonStyle(.bordered)
-                .help(wallpaperPaused ? "Resume the wallpaper" : "Pause the wallpaper")
+                .help(wallpaperPaused ? String(localized: "Resume the wallpaper") : String(localized: "Pause the wallpaper"))
 
                 Button {
                     WallpaperControl.shared.advanceVideo(screenUUID: nil)
@@ -203,10 +203,10 @@ struct DashboardSystemRow: View {
     /// user pause.
     private var pauseMention: (icon: String, text: String)? {
         if let status = statusMonitor.status, !status.autoPausedScreens.isEmpty {
-            return ("macwindow", "Paused — display covered")
+            return ("macwindow", String(localized: "Paused — display covered"))
         }
         if wallpaperPaused {
-            return ("pause.circle", "Paused")
+            return ("pause.circle", String(localized: "Paused"))
         }
         return nil
     }
@@ -215,6 +215,6 @@ struct DashboardSystemRow: View {
         guard let names = statusMonitor.status?.nowPlaying, !names.isEmpty else { return nil }
         let unique = Array(Set(names.values)).sorted()
         if unique.count == 1 { return unique[0] }
-        return "\(unique[0]) and \(unique.count - 1) more"
+        return String(localized: "\(unique[0]) and \(unique.count - 1) more")
     }
 }

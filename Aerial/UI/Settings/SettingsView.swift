@@ -23,7 +23,20 @@ enum SettingsPanel: String, CaseIterable, Identifiable {
 
     var id: String { rawValue }
 
-    var title: String { rawValue }
+    var title: String {
+        switch self {
+        case .desktop: return String(localized: "Wallpaper")
+        case .screensaver: return String(localized: "Screensaver")
+        case .displays: return String(localized: "Displays")
+        case .cache: return String(localized: "Cache")
+        case .time: return String(localized: "Time")
+        case .overlays: return String(localized: "Overlays")
+        case .accessibility: return String(localized: "Accessibility")
+        case .advanced: return String(localized: "Advanced")
+        case .autoUpdates: return String(localized: "Auto Updates")
+        case .about: return String(localized: "About")
+        }
+    }
 
     var icon: String {
         switch self {
@@ -53,25 +66,25 @@ enum SettingsPanel: String, CaseIterable, Identifiable {
     var description: String {
         switch self {
         case .time:
-            return "Day/Night adaptation"
+            return String(localized: "Day/Night adaptation")
         case .overlays:
-            return "Clock, weather & more"
+            return String(localized: "Clock, weather & more")
         case .cache:
-            return "Network/Disk use"
+            return String(localized: "Network/Disk use")
         case .displays:
-            return "Screen layout"
+            return String(localized: "Screen layout")
         case .desktop:
-            return "Live wallpaper"
+            return String(localized: "Live wallpaper")
         case .screensaver:
-            return "Activation & playback"
+            return String(localized: "Activation & playback")
         case .accessibility:
-            return "Shortcuts & visuals"
+            return String(localized: "Shortcuts & visuals")
         case .autoUpdates:
-            return "Via Sparkle"
+            return String(localized: "Via Sparkle")
         case .advanced:
-            return "Settings & tweaks"
+            return String(localized: "Settings & tweaks")
         case .about:
-            return "Help & support"
+            return String(localized: "Help & support")
         }
     }
 }

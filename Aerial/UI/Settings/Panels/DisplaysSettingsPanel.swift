@@ -320,7 +320,7 @@ struct DisplaysSettingsPanel: View {
 
                     ForEach(advancedMarginRows) { row in
                         HStack(spacing: 8) {
-                            Text(row.name + (row.isMain ? " (main)" : ""))
+                            Text(row.isMain ? String(localized: "\(row.name) (main)") : row.name)
                                 .font(.system(size: 13))
                                 .lineLimit(1)
                             Spacer()
@@ -372,7 +372,7 @@ struct DisplaysSettingsPanel: View {
         let nsScreen = NSScreen.screens.first {
             ($0.deviceDescription[NSDeviceDescriptionKey("NSScreenNumber")] as? CGDirectDisplayID) == screen.id
         }
-        return nsScreen?.localizedName ?? "Display (\(screen.width)×\(screen.height))"
+        return nsScreen?.localizedName ?? String(localized: "Display (\(screen.width)×\(screen.height))")
     }
 
     private func offsetBinding(for id: CGDirectDisplayID, _ keyPath: WritableKeyPath<DisplayOffset, Double>) -> Binding<Double> {
@@ -445,9 +445,9 @@ struct DisplaysSettingsPanel: View {
         }
         let stored = singleDisplayOverlayScreenUUID
         if !stored.isEmpty, !choices.contains(where: { $0.uuid == stored }) {
-            let saved = singleDisplayOverlayScreenName.isEmpty ? "Saved display" : singleDisplayOverlayScreenName
+            let saved = singleDisplayOverlayScreenName.isEmpty ? String(localized: "Saved display") : singleDisplayOverlayScreenName
             choices.append(OverlayScreenChoice(uuid: stored, rawName: singleDisplayOverlayScreenName,
-                                               name: "\(saved) (not connected)"))
+                                               name: String(localized: "\(saved) (not connected)")))
         }
         return choices
     }

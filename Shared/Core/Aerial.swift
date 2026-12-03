@@ -58,7 +58,7 @@ class Aerial: NSObject {
     }
 
     // Alerts
-    func showErrorAlert(question: String, text: String, button: String = "OK") {
+    func showErrorAlert(question: String, text: String, button: String = String(localized: "OK")) {
         let alert = NSAlert()
         alert.messageText = question
         alert.informativeText = text

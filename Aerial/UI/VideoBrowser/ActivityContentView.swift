@@ -73,10 +73,10 @@ struct ActivityContentView: View {
         }
 
         var result: [ActivitySection] = []
-        if !today.isEmpty   { result.append(ActivitySection(id: "today",   title: "Today",        entries: today)) }
-        if !last7d.isEmpty  { result.append(ActivitySection(id: "7d",      title: "Last 7 days",  entries: last7d)) }
-        if !last30d.isEmpty { result.append(ActivitySection(id: "30d",     title: "Last 30 days", entries: last30d)) }
-        if !earlier.isEmpty { result.append(ActivitySection(id: "earlier", title: "Earlier",      entries: earlier)) }
+        if !today.isEmpty   { result.append(ActivitySection(id: "today",   title: String(localized: "Today"), entries: today)) }
+        if !last7d.isEmpty  { result.append(ActivitySection(id: "7d",      title: String(localized: "Last 7 days"), entries: last7d)) }
+        if !last30d.isEmpty { result.append(ActivitySection(id: "30d",     title: String(localized: "Last 30 days"), entries: last30d)) }
+        if !earlier.isEmpty { result.append(ActivitySection(id: "earlier", title: String(localized: "Earlier"), entries: earlier)) }
         return result
     }
 
@@ -88,8 +88,8 @@ struct ActivityContentView: View {
             VStack(alignment: .leading, spacing: 16) {
                 ContentHeader(
                     icon: "clock.arrow.circlepath",
-                    title: "Activity",
-                    description: "Recently downloaded videos, newest first. Grouped by when they landed in your cache."
+                    title: String(localized: "Activity"),
+                    description: String(localized: "Recently downloaded videos, newest first. Grouped by when they landed in your cache.")
                 ) {
                     EmptyView()
                 }

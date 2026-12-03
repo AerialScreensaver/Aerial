@@ -111,11 +111,11 @@ private struct MusicSettingsContent: View {
     private var automaticCaption: String {
         switch coordinator.automaticStatus {
         case .off, .probing:
-            return "Checking the system now-playing service…"
+            return String(localized: "Checking the system now-playing service…")
         case .active:
-            return "Listening to any player (Apple Music, Spotify, browsers, Podcasts…) through the system now-playing service."
+            return String(localized: "Listening to any player (Apple Music, Spotify, browsers, Podcasts…) through the system now-playing service.")
         case .unavailable(let reason):
-            return "Not available on this Mac: \(reason). Choose Specific players."
+            return String(localized: "Not available on this Mac: \(reason). Choose Specific players.")
         }
     }
 
@@ -155,7 +155,7 @@ private struct MusicSettingsContent: View {
         DispatchQueue.main.asyncAfter(deadline: .now() + 5.0) {
             if isTesting {
                 isTesting = false
-                testResult = "Timed out — check Apple Events permissions in System Settings → Privacy"
+                testResult = String(localized: "Timed out — check Apple Events permissions in System Settings → Privacy")
             }
         }
 
@@ -165,7 +165,7 @@ private struct MusicSettingsContent: View {
             if let song = song, !song.name.isEmpty {
                 testResult = "\(song.name) — \(song.artist)"
             } else {
-                testResult = "Nothing playing"
+                testResult = String(localized: "Nothing playing")
             }
         }
     }

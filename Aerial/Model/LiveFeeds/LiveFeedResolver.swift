@@ -90,7 +90,7 @@ final class LiveFeedResolver {
                     LiveFeedManager.shared.updateResolution(id: feedId, resolvedURL: url, resolvedAt: Date())
                 } else {
                     LiveFeedManager.shared.recordResolveFailure(
-                        id: feedId, error: result.error ?? "yt-dlp returned no stream URL"
+                        id: feedId, error: result.error ?? String(localized: "yt-dlp returned no stream URL")
                     )
                 }
             }
@@ -249,7 +249,7 @@ final class LiveFeedResolver {
             .split(separator: "\n")
             .map { $0.trimmingCharacters(in: .whitespacesAndNewlines) }
             .first { !$0.isEmpty }
-        return (first, first == nil ? "yt-dlp returned no stream URL" : nil)
+        return (first, first == nil ? String(localized: "yt-dlp returned no stream URL") : nil)
     }
 
     static let ytDlpMissingError = "yt-dlp is not installed"
@@ -272,7 +272,7 @@ final class LiveFeedResolver {
             .last { $0.hasPrefix("ERROR:") }
         guard var text = line.map({ String($0.dropFirst("ERROR:".count)) })?
             .trimmingCharacters(in: .whitespaces), !text.isEmpty else {
-            return "yt-dlp exited with status \(status)"
+            return String(localized: "yt-dlp exited with status \(status)")
         }
         // "[youtube] <id>: message. Use --cookies… See https://…"
         if let cut = text.range(of: ". Use --") ?? text.range(of: " See  https") ?? text.range(of: " See https") {

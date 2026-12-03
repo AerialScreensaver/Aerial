@@ -55,7 +55,7 @@ struct SceneEditorView: View {
             VStack(spacing: 2) {
                 Image(systemName: sceneIcon(scene))
                     .font(.system(size: 14))
-                Text(scene.rawValue)
+                Text(scene.localizedName)
                     .font(.system(size: 9))
             }
             .frame(maxWidth: .infinity)
@@ -65,8 +65,8 @@ struct SceneEditorView: View {
             .cornerRadius(4)
         }
         .buttonStyle(.borderless)
-        .help("Set scene to \(scene.rawValue)")
-        .accessibilityLabel("Set scene to \(scene.rawValue)")
+        .help("Set scene to \(scene.localizedName)")
+        .accessibilityLabel("Set scene to \(scene.localizedName)")
         .accessibilityAddTraits(isActive ? .isSelected : [])
     }
 

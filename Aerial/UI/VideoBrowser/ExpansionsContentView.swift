@@ -389,7 +389,8 @@ struct ExpansionsContentView: View {
 
     private func sourceSection(_ header: SourceHeader) -> some View {
         VStack(alignment: .leading, spacing: 6) {
-            Text(header.name.uppercased())
+            Text(LocalizedStringKey(header.name))
+                .textCase(.uppercase)
                 .font(.system(size: 11, weight: .semibold))
                 .foregroundColor(.secondary)
 

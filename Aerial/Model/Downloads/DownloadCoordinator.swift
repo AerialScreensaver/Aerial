@@ -112,12 +112,12 @@ class DownloadCoordinator {
                 // the catalog (rare; shouldn't happen on success).
                 let name = VideoList.instance.videos
                     .first(where: { $0.id == videoId })?
-                    .secondaryName ?? "A video"
+                    .secondaryName ?? String(localized: "A video")
                 NSAccessibility.post(
                     element: NSApp as Any,
                     notification: .announcementRequested,
                     userInfo: [
-                        .announcement: "\(name) finished downloading",
+                        .announcement: String(localized: "\(name) finished downloading"),
                         .priority: NSAccessibilityPriorityLevel.low.rawValue
                     ]
                 )

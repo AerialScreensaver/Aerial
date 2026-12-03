@@ -444,7 +444,7 @@ struct Cache {
         }
 
         // In case it fails somehow
-        return "No cache found"
+        return String(localized: "No cache found")
     }
 
     // MARK: - Helpers

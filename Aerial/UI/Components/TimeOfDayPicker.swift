@@ -13,10 +13,10 @@ struct TimeOfDayPicker: View {
     @Binding var selection: String
 
     static let options: [(value: String, icon: String, label: String)] = [
-        ("day", "sun.max", "Day"),
-        ("sunrise", "sunrise", "Sunrise"),
-        ("sunset", "sunset", "Sunset"),
-        ("night", "moon.stars", "Night"),
+        ("day", "sun.max", String(localized: "Day")),
+        ("sunrise", "sunrise", String(localized: "Sunrise")),
+        ("sunset", "sunset", String(localized: "Sunset")),
+        ("night", "moon.stars", String(localized: "Night")),
     ]
 
     var body: some View {

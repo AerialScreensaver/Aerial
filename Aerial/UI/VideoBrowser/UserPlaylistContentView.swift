@@ -63,7 +63,9 @@ struct UserPlaylistContentView: View {
         ContentHeader(
             icon: "music.note.list",
             title: manifest.name,
-            description: "\(manifest.entries.count) video\(manifest.entries.count == 1 ? "" : "s")"
+            description: manifest.entries.count == 1
+                ? String(localized: "\(manifest.entries.count) video")
+                : String(localized: "\(manifest.entries.count) videos")
         ) {
             PlayViewButton(state: state)
             downloadAllButtonIfNeeded(manifest: manifest)

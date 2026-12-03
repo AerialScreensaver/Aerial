@@ -32,7 +32,7 @@ struct VideoContextMenu: View {
 
     var body: some View {
         if !userPlaylists.isEmpty {
-            Menu(videos.count > 1 ? "Add \(videos.count) Videos to Playlist" : "Add to Playlist") {
+            Menu(videos.count > 1 ? String(localized: "Add \(videos.count) Videos to Playlist") : String(localized: "Add to Playlist")) {
                 ForEach(userPlaylists) { summary in
                     Button(summary.name) {
                         addVideos(to: summary.id)
@@ -61,7 +61,7 @@ struct VideoContextMenu: View {
                     }
                 }
             } label: {
-                Label(uncached.count == 1 ? "Download" : "Download \(uncached.count) Videos",
+                Label(uncached.count == 1 ? String(localized: "Download") : String(localized: "Download \(uncached.count) Videos"),
                       systemImage: "arrow.down.circle")
             }
         }
@@ -85,7 +85,7 @@ struct VideoContextMenu: View {
             PlaylistManager.shared.regenerateAll()
             onChange()
         } label: {
-            Label(allFavorited ? (videos.count > 1 ? "Unfavorite All" : "Unfavorite") : (videos.count > 1 ? "Favorite All" : "Favorite"),
+            Label(allFavorited ? (videos.count > 1 ? String(localized: "Unfavorite All") : String(localized: "Unfavorite")) : (videos.count > 1 ? String(localized: "Favorite All") : String(localized: "Favorite")),
                   systemImage: allFavorited ? "star.slash" : "star.fill")
         }
 
@@ -107,7 +107,7 @@ struct VideoContextMenu: View {
             PlaylistManager.shared.regenerateAll()
             onChange()
         } label: {
-            Label(allHidden ? (videos.count > 1 ? "Unhide All" : "Unhide") : (videos.count > 1 ? "Hide All" : "Hide"),
+            Label(allHidden ? (videos.count > 1 ? String(localized: "Unhide All") : String(localized: "Unhide")) : (videos.count > 1 ? String(localized: "Hide All") : String(localized: "Hide")),
                   systemImage: allHidden ? "eye" : "eye.slash")
         }
 
@@ -116,7 +116,7 @@ struct VideoContextMenu: View {
         let rotatable = videos.filter { $0.url.isFileURL }
         if !rotatable.isEmpty {
             Divider()
-            Menu(rotatable.count > 1 ? "Rotate \(rotatable.count) Videos" : "Rotate") {
+            Menu(rotatable.count > 1 ? String(localized: "Rotate \(rotatable.count) Videos") : String(localized: "Rotate")) {
                 ForEach(RotationOverride.options, id: \.degrees) { option in
                     let isCurrent = rotatable.allSatisfy { RotationOverride.degrees(for: $0) == option.degrees }
                     Button {
@@ -141,14 +141,14 @@ struct VideoContextMenu: View {
             Button {
                 pendingCacheDelete = PendingCacheDelete(videos: deletable)
             } label: {
-                Label(deletable.count == 1 ? "Delete Video" : "Delete \(deletable.count) Videos",
+                Label(deletable.count == 1 ? String(localized: "Delete Video") : String(localized: "Delete \(deletable.count) Videos"),
                       systemImage: "trash")
             }
         }
     }
 
     private func addVideosToNewPlaylist() {
-        let name = videos.count == 1 ? videos[0].secondaryName : "\(videos.count) Videos"
+        let name = videos.count == 1 ? videos[0].secondaryName : String(localized: "\(videos.count) Videos")
         let summary = UserPlaylistManager.shared.createPlaylist(name: name)
         addVideos(to: summary.id)
     }
@@ -214,9 +214,9 @@ extension View {
                                onDeleted: @escaping () -> Void = {}) -> some View {
         let title: String = {
             guard let p = pending.wrappedValue, p.videos.count > 1 else {
-                return "Do you want to delete this video from your cache?"
+                return String(localized: "Do you want to delete this video from your cache?")
             }
-            return "Do you want to delete these \(p.videos.count) videos from your cache?"
+            return String(localized: "Do you want to delete these \(p.videos.count) videos from your cache?")
         }()
         return alert(
             title,
@@ -237,8 +237,8 @@ extension View {
             Button("Cancel", role: .cancel) {}
         } message: { p in
             Text(p.videos.count == 1
-                ? "You can also hide the video so it doesn't get redownloaded in the future."
-                : "You can also hide the videos so they don't get redownloaded in the future.")
+                ? String(localized: "You can also hide the video so it doesn't get redownloaded in the future.")
+                : String(localized: "You can also hide the videos so they don't get redownloaded in the future."))
         }
     }
 }

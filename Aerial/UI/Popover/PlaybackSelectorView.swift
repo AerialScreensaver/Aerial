@@ -101,12 +101,12 @@ struct PlaybackSelectorView: View {
                     Image(systemName: model.allSelected ? "checkmark.circle.fill" : "circle")
                         .font(.system(size: 13))
                         .foregroundColor(model.allSelected ? .aerial : .secondary)
-                    Text(model.allSelected ? "All selected" : "Select all")
+                    Text(model.allSelected ? String(localized: "All selected") : String(localized: "Select all"))
                         .foregroundColor(.primary)
                 }.padding(.leading, 4)
             }
             .buttonStyle(.plain)
-            .help(model.allSelected ? "Deselect all" : "Select all")
+            .help(model.allSelected ? String(localized: "Deselect all") : String(localized: "Select all"))
 
             ScrollView(.vertical, showsIndicators: false) {
                 VStack(alignment: .leading, spacing: 8) {
@@ -155,7 +155,7 @@ struct PlaybackSelectorView: View {
                             .font(.system(size: 13, weight: isActive ? .semibold : .regular))
                             .foregroundColor(isActive ? .aerial : .primary)
                             .lineLimit(1)
-                        Text("\(summary.entryCount) video\(summary.entryCount == 1 ? "" : "s")")
+                        Text(summary.entryCount == 1 ? String(localized: "1 video") : String(localized: "\(summary.entryCount) videos"))
                             .font(.system(size: 10))
                             .foregroundColor(.secondary)
                     }

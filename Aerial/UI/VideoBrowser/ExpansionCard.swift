@@ -59,7 +59,7 @@ struct ExpansionCard: View {
                         NSCursor.pop()
                     }
                 }
-                .help(onOpenCategory != nil ? "Open in library" : "")
+                .help(onOpenCategory != nil ? String(localized: "Open in library") : "")
                 .overlay(openCategoryButton, alignment: .bottomTrailing)
 
             VStack(alignment: .leading, spacing: 8) {
@@ -177,7 +177,7 @@ struct ExpansionCard: View {
     /// is differentiable without relying on hue alone (Deuteranopia /
     /// Protanopia safety). Switches to a saturated solid + white text
     /// when Increase Contrast is on.
-    private func tierBadgePill(text: String, icon: String, tint: Color) -> some View {
+    private func tierBadgePill(text: LocalizedStringKey, icon: String, tint: Color) -> some View {
         HStack(spacing: 3) {
             Image(systemName: icon)
                 .font(.system(size: 9, weight: .semibold))
@@ -192,7 +192,7 @@ struct ExpansionCard: View {
                                   lineWidth: highContrast ? 1 : 0.5))
     }
 
-    private func badgePill(text: String, fg: Color, bg: Color, stroke: Color) -> some View {
+    private func badgePill(text: LocalizedStringKey, fg: Color, bg: Color, stroke: Color) -> some View {
         Text(text)
             .font(.system(size: 11, weight: .semibold))
             .padding(.horizontal, 8)

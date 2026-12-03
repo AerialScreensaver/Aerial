@@ -60,23 +60,23 @@ struct PlaybackSelectorButton: View {
                let s = UserPlaylistManager.shared.allSummaries().first(where: { $0.id == id }) {
                 return s.name
             }
-            return "Playlist"
+            return String(localized: "Playlist")
         }
         let detail = model.summaryText
         return detail.isEmpty ? categoryName : "\(categoryName) · \(detail)"
     }
 
     private var categoryName: String {
-        if model.showingPlaylists { return "Playlist" }
+        if model.showingPlaylists { return String(localized: "Playlist") }
         switch model.selectedCategory {
-        case .everything: return "Everything"
-        case .location:   return "Locations"
-        case .favorites:  return "Favorites"
-        case .time:       return "Times"
-        case .scene:      return "Scenes"
-        case .source:     return "Sources"
-        case .expansions: return "Expansions"
-        case .liveFeeds:  return "Live Feeds"
+        case .everything: return String(localized: "Everything")
+        case .location:   return String(localized: "Locations")
+        case .favorites:  return String(localized: "Favorites")
+        case .time:       return String(localized: "Times")
+        case .scene:      return String(localized: "Scenes")
+        case .source:     return String(localized: "Sources")
+        case .expansions: return String(localized: "Expansions")
+        case .liveFeeds:  return String(localized: "Live Feeds")
         }
     }
 
