@@ -16,6 +16,12 @@ final class TimeManagement: NSObject {
     static let sharedInstance = TimeManagement()
 
     var solar: Solar?
+    /// Guards `solar` and the coordinates. Every question about the time of
+    /// day recalculates and stores them, and the questions come from several
+    /// queues at once: each renderer's pops, and since 2026-12-06 the
+    /// extension's 30 s clock check on the handler queue (found by the
+    /// fork's review). Recursive: the entry points call one another.
+    private let stateLock = NSRecursiveLock()
     var lsLatitude: Double?
     var lsLongitude: Double?
 
@@ -34,6 +40,7 @@ final class TimeManagement: NSObject {
     /// mode, and Location Services selected after launch never got its
     /// coordinates.
     func refreshAfterSettingsChange() {
+        stateLock.lock(); defer { stateLock.unlock() }
         solar = nil
         if PrefsTime.timeMode == .locationService {
             if refreshLocationServiceCoordinates(), let lat = lsLatitude, let lon = lsLongitude {
@@ -97,6 +104,7 @@ final class TimeManagement: NSObject {
 
     /// Returns the date when the current time-of-day slice ends, or nil if unpredictable.
     func nextTransitionDate() -> Date? {
+        stateLock.lock(); defer { stateLock.unlock() }
         // Dark mode override — transition depends on user toggling dark mode
         if PrefsTime.darkModeNightOverride && DarkMode.isEnabled() {
             return nil
@@ -159,7 +167,11 @@ final class TimeManagement: NSObject {
 
     // MARK: - What should we play ?
     // swiftlint:disable:next cyclomatic_complexity
-    func shouldRestrictPlaybackToDayNightVideo() -> (Bool, String) {
+    /// `quiet`: no log lines. For the extension's 30 s slice check, which
+    /// would otherwise repeat a mode's line (or a misconfiguration's
+    /// error) 2,880 times a day.
+    func shouldRestrictPlaybackToDayNightVideo(quiet: Bool = false) -> (Bool, String) {
+        stateLock.lock(); defer { stateLock.unlock() }
         //debugLog("PrefsTime : \(PrefsTime.timeMode)")
         // We override everything on dark mode if we need to. (No log
         // here: the browser calls this per card; the 🌗 lines record
@@ -181,7 +193,7 @@ final class TimeManagement: NSObject {
                     return (true, solar.getTimeSlice())
                 }
             } else {
-                debugLog("No location available, failing timeMode")
+                if !quiet { debugLog("No location available, failing timeMode") }
             }
 
             return (false, "")
@@ -193,17 +205,17 @@ final class TimeManagement: NSObject {
             if let solar {
                 return (true, solar.getTimeSlice())
             } else {
-                errorLog("You need to input latitude and longitude for calculations to work")
+                if !quiet { errorLog("You need to input latitude and longitude for calculations to work") }
                 return (false, "")
             }
         } else if PrefsTime.timeMode == .nightShift {
-            let (isNSCapable, sunrise, sunset, _) = NightShift.getInformation()
+            let (isNSCapable, sunrise, sunset, _) = NightShift.getInformation(quiet: quiet)
             if !isNSCapable {
-                errorLog("Trying to use Night Shift on a non capable Mac")
+                if !quiet { errorLog("Trying to use Night Shift on a non capable Mac") }
                 return (false, "")
             }
             guard let sunrise, let sunset else {
-                errorLog("Night Shift is available but reported no sunrise/sunset times")
+                if !quiet { errorLog("Night Shift is available but reported no sunrise/sunset times") }
                 return (false, "")
             }
 
@@ -215,15 +227,15 @@ final class TimeManagement: NSObject {
             dateFormatter.dateFormat = "HH:mm"
 
             guard let dateSunrise = dateFormatter.date(from: PrefsTime.manualSunrise) else {
-                errorLog("Invalid sunrise time in preferences")
+                if !quiet { errorLog("Invalid sunrise time in preferences") }
                 return(false, "")
             }
             guard let dateSunset = dateFormatter.date(from: PrefsTime.manualSunset) else {
-                errorLog("Invalid sunset time in preferences")
+                if !quiet { errorLog("Invalid sunset time in preferences") }
                 return(false, "")
             }
 
-            debugLog("Manual : \(dayNightCheck(sunrise: dateSunrise, sunset: dateSunset))")
+            if !quiet { debugLog("Manual : \(dayNightCheck(sunrise: dateSunrise, sunset: dateSunset))") }
             return (true, dayNightCheck(sunrise: dateSunrise, sunset: dateSunset))
         }
 
@@ -330,6 +342,7 @@ final class TimeManagement: NSObject {
 
     // MARK: Calculate using Solar
     func calculateFromCoordinates() -> (Bool, String) {
+        stateLock.lock(); defer { stateLock.unlock() }
         if PrefsTime.timeMode == .locationService {
             // This is racy... I think we're ok because time/location gets inited first, but still...
             let location = Locations.sharedInstance
@@ -380,6 +393,7 @@ final class TimeManagement: NSObject {
 
     // Helper to get the correct sunrise/sunset
     func getSunriseSunsetForMode(_ mode: SolarMode) -> (Date?, Date?) {
+        stateLock.lock(); defer { stateLock.unlock() }
         if let sol = solar {
             switch mode {
             case .official:

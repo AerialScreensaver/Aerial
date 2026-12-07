@@ -74,6 +74,13 @@ struct WallpaperStatusState: Codable, Equatable {
     /// HH:MM" from it.
     var unavailableLiveFeedsRetryAt: [String: Double] = [:]
 
+    /// The motion-smoothing methods in use right now, as raw
+    /// `MotionSmoothingMethod` values, one for each kind any renderer is
+    /// using (kept while a renderer is paused). Empty when nothing is
+    /// being smoothed. Settings compares it with the method chosen to say
+    /// when the extension fell back to a lighter one.
+    var smoothingInUse: [String] = []
+
     /// Version of the control state the extension last applied. Companion
     /// compares this against its own counter to detect a deaf extension
     /// (missed Darwin notification) and re-post.
@@ -126,6 +133,7 @@ extension WallpaperStatusState {
         unavailableLiveFeeds = try c.decodeIfPresent([String: String].self, forKey: .unavailableLiveFeeds) ?? [:]
         unavailableLiveFeedsRetryAt = try c.decodeIfPresent([String: Double].self, forKey: .unavailableLiveFeedsRetryAt) ?? [:]
         appliedControlVersion = try c.decodeIfPresent(Int.self, forKey: .appliedControlVersion) ?? 0
+        smoothingInUse = try c.decodeIfPresent([String].self, forKey: .smoothingInUse) ?? []
         extensionVersion = try c.decodeIfPresent(String.self, forKey: .extensionVersion) ?? ""
         extensionBuild = try c.decodeIfPresent(String.self, forKey: .extensionBuild) ?? ""
         extensionBinaryModified = try c.decodeIfPresent(Double.self, forKey: .extensionBinaryModified) ?? 0

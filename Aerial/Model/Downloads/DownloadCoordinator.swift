@@ -38,6 +38,9 @@ class DownloadCoordinator {
 
     /// Debounce interval for selection changes (seconds)
     private let debounceInterval: TimeInterval = 3.0
+    /// The wait when a selection on screen has nothing downloaded
+    /// (`CriticalDownloadRule.delay`).
+    private let urgentInterval: TimeInterval = 0.5
 
     /// Max videos to queue in variety mode
     private let varietyBatchSize = 3
@@ -55,6 +58,13 @@ class DownloadCoordinator {
     /// eventual success or once the budget is exhausted, so a future
     /// manifest update can try fresh.
     private var md5RetryCount: [String: Int] = [:]
+
+    /// When each video whose download failed may be picked again as the
+    /// critical download, cleared on success. Critical picks pass over it
+    /// until then, so a broken file doesn't force an eviction on every
+    /// evaluation; how long depends on how it failed
+    /// (`CriticalDownloadRule.failureBackoff`). Confined to `workQueue`.
+    private var criticalFailures: [String: Date] = [:]
 
     /// How many MD5 retries we'll burn before giving up (so 1 + this =
     /// total attempts: 3 by default).
@@ -103,6 +113,11 @@ class DownloadCoordinator {
         VideoManager.sharedInstance.addFinishedCallback { [weak self] videoId, success, errorMessage in
             guard let self = self else { return }
             if success {
+                self.workQueue.async { self.criticalFailures[videoId] = nil }
+            } else if let backoff = CriticalDownloadRule.failureBackoff(error: errorMessage) {
+                self.recordFailure(videoId, backoff: backoff)
+            }
+            if success {
                 // Eventual success — clear any retry state we accumulated.
                 self.md5RetryCount[videoId] = nil
                 self.staleURLRetryCount[videoId] = nil
@@ -112,12 +127,12 @@ class DownloadCoordinator {
                 // the catalog (rare; shouldn't happen on success).
                 let name = VideoList.instance.videos
                     .first(where: { $0.id == videoId })?
-                    .secondaryName ?? "A video"
+                    .secondaryName ?? String(localized: "A video")
                 NSAccessibility.post(
                     element: NSApp as Any,
                     notification: .announcementRequested,
                     userInfo: [
-                        .announcement: "\(name) finished downloading",
+                        .announcement: String(localized: "\(name) finished downloading"),
                         .priority: NSAccessibilityPriorityLevel.low.rawValue
                     ]
                 )
@@ -201,7 +216,9 @@ class DownloadCoordinator {
     }
 
     /// Called when the user changes video selection in the popover.
-    /// Starts a debounce timer; after 3s of inactivity, evaluates downloads.
+    /// Evaluates downloads after 3 s of inactivity, so a run of quick picks
+    /// costs one pass, or after a short wait when a selection on screen has
+    /// nothing downloaded (see `CriticalDownloadRule`).
     func selectionDidChange() {
         workQueue.async { [weak self] in
             guard let self = self else { return }
@@ -213,7 +230,48 @@ class DownloadCoordinator {
                 self?.evaluateAndDownload()
             }
             self.debounceTimer = work
-            self.workQueue.asyncAfter(deadline: .now() + self.debounceInterval, execute: work)
+
+            let delay = CriticalDownloadRule.delay(
+                selections: self.onScreenMatches().map(Self.candidates),
+                debounce: self.debounceInterval,
+                urgent: self.urgentInterval
+            )
+            if delay < self.debounceInterval {
+                debugLog("DownloadCoordinator: a selection on screen has nothing downloaded — waiting \(delay)s, not \(Int(self.debounceInterval))s")
+            }
+            self.workQueue.asyncAfter(deadline: .now() + delay, execute: work)
+        }
+    }
+
+    /// Matching videos of each selection that can be on screen now: the
+    /// shared playlist and attached screens' playlists. Stored playlists of
+    /// disconnected displays don't count — one with nothing downloaded
+    /// would otherwise keep the short wait on, and draw a critical
+    /// download, on every pass.
+    private func onScreenMatches() -> [[AerialVideo]] {
+        CriticalDownloadRule.onScreenFilters(
+            attachedScreens: Self.attachedScreenUUIDs(),
+            filterInfo: { PlaylistManager.shared.filterInfo(for: $0) },
+            fallback: (PrefsVideos.newShouldPlay, PrefsVideos.newShouldPlayString)
+        ).map { VideoList.instance.videosMatchingFilter(mode: $0.mode, filterStrings: $0.filterStrings) }
+    }
+
+    private static func candidates(_ videos: [AerialVideo]) -> [CriticalDownloadRule.Candidate] {
+        videos.map { .init(id: $0.id, downloaded: $0.isAvailableOffline) }
+    }
+
+    /// UUIDs of the displays in use, in the form `NSScreen.screenUuid`
+    /// gives (the playlists' keys). From CoreGraphics, so it can be read on
+    /// `workQueue`; a mirror set counts once, as in `NSScreen.screens`.
+    private static func attachedScreenUUIDs() -> [String] {
+        var count: UInt32 = 0
+        guard CGGetActiveDisplayList(0, nil, &count) == .success, count > 0 else { return [] }
+        var ids = [CGDirectDisplayID](repeating: 0, count: Int(count))
+        guard CGGetActiveDisplayList(count, &ids, &count) == .success else { return [] }
+        return ids.prefix(Int(count)).compactMap { id in
+            guard let uuid = CGDisplayCreateUUIDFromDisplayID(id)?.takeRetainedValue(),
+                  let string = CFUUIDCreateString(nil, uuid) else { return nil }
+            return string as String
         }
     }
 
@@ -319,8 +377,15 @@ class DownloadCoordinator {
 
         debugLog("DownloadCoordinator: rotation cycle starting (cadence=\(PrefsCache.cachePeriodicity))")
         // Evicts all outdated videos (cadence-aware), sparing what's on screen.
-        Cache.freeCache(protecting: WallpaperStatusMonitor.nowPlayingVideoIds())
-        PrefsCache.lastRotationRun = Date()
+        // Stamped only when something was replaced: with every outdated
+        // video on screen, or none old enough yet, stamping made the next
+        // try wait a whole cadence for nothing.
+        let removed = Cache.freeCache(protecting: WallpaperStatusMonitor.nowPlayingVideoIds())
+        if removed > 0 {
+            PrefsCache.lastRotationRun = Date()
+        } else {
+            debugLog("DownloadCoordinator: rotation removed nothing — not stamping lastRotationRun")
+        }
         evaluateAndDownload()                  // Queues replacements into freed space
     }
 
@@ -330,7 +395,10 @@ class DownloadCoordinator {
         switch PrefsCache.cachePeriodicity {
         case .daily:   return elapsed >= 24 * 3600
         case .weekly:  return elapsed >= 7 * 24 * 3600
-        case .monthly: return elapsed >= 30 * 24 * 3600
+        // One calendar month, like the cutoff (`Cache.rotationCutoffDate`):
+        // a fixed 30 days ran the rotation before the videos of a 31-day
+        // month were old enough to be replaced.
+        case .monthly: return Cache.monthlyRotationDue(lastRun: PrefsCache.lastRotationRun)
         case .never:   return false
         }
     }
@@ -408,6 +476,25 @@ class DownloadCoordinator {
         // never fetched again. When this queues something, the filter
         // strategies sit this cycle out — they would compete for the same
         // space and the next evaluation picks them up.
+        // Before those: each selection on screen with nothing downloaded gets
+        // one video, judged on its own. The union above hides a starved
+        // screen whenever another selection has videos: priority then isn't
+        // critical, and with a full cache coverage/variety may queue nothing
+        // for it.
+        let onScreen = onScreenMatches()
+        let recentlyFailed = CriticalDownloadRule.recentFailures(criticalFailures, now: Date())
+        let starvedPicks = CriticalDownloadRule.criticalPicks(
+            selections: onScreen.map(Self.candidates),
+            avoiding: recentlyFailed
+        )
+        if !starvedPicks.isEmpty {
+            let byId = Dictionary(onScreen.joined().map { ($0.id, $0) }, uniquingKeysWith: { first, _ in first })
+            debugLog("DownloadCoordinator: \(starvedPicks.count) selection(s) on screen have nothing downloaded")
+            for id in starvedPicks {
+                if let video = byId[id] { downloadCritical(video) }
+            }
+        }
+
         let playlistIds = PlaylistManager.shared.activeUserPlaylistVideoIds()
         let missingFromPlaylists = VideoList.instance.videos.filter {
             playlistIds.contains($0.id) && !$0.isAvailableOffline
@@ -417,7 +504,16 @@ class DownloadCoordinator {
         } else {
             switch priority {
             case .critical:
-                downloadCritical(uncached: uncached)
+                // Starved on-screen selections were served above; this
+                // covers selections only stored (a disconnected display's).
+                if starvedPicks.isEmpty {
+                    if let id = CriticalDownloadRule.firstPick(uncached.map(\.id), avoiding: recentlyFailed),
+                       let first = uncached.first(where: { $0.id == id }) {
+                        downloadCritical(first)
+                    } else if !uncached.isEmpty {
+                        debugLog("DownloadCoordinator: critical mode but every candidate failed recently — waiting")
+                    }
+                }
             case .coverage:
                 downloadCoverage(cached: cached, uncached: uncached, canFree: canFree)
             case .variety:
@@ -499,8 +595,15 @@ class DownloadCoordinator {
     }
 
     /// Critical: download smallest video immediately for fastest first playback.
-    private func downloadCritical(uncached: [AerialVideo]) {
-        guard let smallest = uncached.first else { return }
+    /// The caller's pick passes over videos whose download failed recently
+    /// (`CriticalDownloadRule.firstPick`): retrying one on every evaluation
+    /// forced an eviction each time (below).
+    private func downloadCritical(_ smallest: AerialVideo) {
+        // Already on its way: evaluations repeat while it downloads (every
+        // selection change, catalog refresh), and each would otherwise force
+        // another eviction below for a download that's already queued.
+        let manager = VideoManager.sharedInstance
+        guard manager.activeDownloadId != smallest.id, !manager.queuedVideoIds.contains(smallest.id) else { return }
 
         // Only gate the global-cache space for cacheable downloads.
         // Non-cacheable sources write to their own folder (default
@@ -653,8 +756,9 @@ class DownloadCoordinator {
         guard !freedThisCycle else { return }
         guard !Cache.hasSomeFreeSpace() else { return }
         guard canFreeSpaceThisCycle() else { return }
-        Cache.freeCache(protecting: WallpaperStatusMonitor.nowPlayingVideoIds())
-        PrefsCache.lastRotationRun = Date()
+        if Cache.freeCache(protecting: WallpaperStatusMonitor.nowPlayingVideoIds()) > 0 {
+            PrefsCache.lastRotationRun = Date()
+        }
         freedThisCycle = true
     }
 
@@ -677,6 +781,7 @@ class DownloadCoordinator {
         guard used <= Self.md5MaxRetries else {
             errorLog("DownloadCoordinator: MD5 retry budget exhausted for \(videoId) — giving up")
             md5RetryCount[videoId] = nil
+            recordFailure(videoId, backoff: CriticalDownloadRule.brokenFileBackoff)
             return
         }
 
@@ -702,6 +807,7 @@ class DownloadCoordinator {
         guard used <= Self.staleURLMaxRetries else {
             errorLog("DownloadCoordinator: stale-URL retry budget exhausted for \(videoId) — giving up")
             staleURLRetryCount[videoId] = nil
+            recordFailure(videoId, backoff: CriticalDownloadRule.brokenFileBackoff)
             return
         }
 
@@ -715,3 +821,117 @@ class DownloadCoordinator {
         VideoManager.sharedInstance.queueDownload(video)
     }
 }
+
+// MARK: - Critical download rule
+
+extension DownloadCoordinator {
+    /// Pass over `videoId` in critical picks for `backoff`.
+    fileprivate func recordFailure(_ videoId: String, backoff: TimeInterval) {
+        let until = Date().addingTimeInterval(backoff)
+        workQueue.async { [weak self] in self?.criticalFailures[videoId] = until }
+    }
+}
+
+/// How long a failed download keeps a video out of the critical pick.
+/// Pure, unit tested. (From the Magic Window Air fork, 2026-11.)
+enum CriticalDownloadRule {
+    /// A video whose file is broken (missing on the server, retries used
+    /// up): a broken file then costs at most a few forced evictions a day.
+    static let brokenFileBackoff: TimeInterval = 6 * 3600
+
+    /// A failure that may clear up on its own (a dropped connection, a
+    /// server error).
+    static let transientBackoff: TimeInterval = 30 * 60
+
+    /// How long to pass over a video whose download failed with `error`,
+    /// or nil to not hold it against the video: a cancellation (nil error,
+    /// or a rendition change that discards the file) or a failure that
+    /// `DownloadCoordinator` retries itself, which records its own failure
+    /// once the retries are used up.
+    static func failureBackoff(error: String?) -> TimeInterval? {
+        guard let error else { return nil }
+        switch error {
+        case VideoDownload.md5MismatchErrorMessage, VideoDownload.staleURLErrorMessage,
+             VideoDownload.renditionChangedErrorMessage:
+            return nil
+        default:
+            if error.hasPrefix(VideoDownload.httpErrorMessagePrefix),
+               let status = Int(error.dropFirst(VideoDownload.httpErrorMessagePrefix.count)),
+               (400..<500).contains(status), status != 408, status != 429 {
+                return brokenFileBackoff
+            }
+            return transientBackoff
+        }
+    }
+
+    /// Videos still passed over at `now`; `failures` holds when each may
+    /// be picked again.
+    static func recentFailures(_ failures: [String: Date], now: Date) -> Set<String> {
+        Set(failures.filter { $0.value > now }.keys)
+    }
+
+    // MARK: Selections on screen with nothing downloaded
+    //
+    // Judged over the union of every selection, a screen whose new
+    // collection had nothing downloaded got no critical download whenever
+    // another selection had videos; and after the full 3 s wait a screen
+    // saver started meanwhile opened on the old selection.
+
+    typealias Filter = (mode: NewShouldPlay, filterStrings: [String])
+
+    /// One matching video of a selection.
+    struct Candidate: Equatable {
+        let id: String
+        let downloaded: Bool
+    }
+
+    /// Playlist scopes that count: the shared one (nil) and each attached
+    /// screen. Stored playlists of disconnected displays don't.
+    static func scopes(attachedScreens: [String]) -> [String?] {
+        [nil] + attachedScreens.map { Optional($0) }
+    }
+
+    /// Filters of the scopes that count. A scope with no filter of its own
+    /// (an active user playlist) adds nothing; with none at all (first
+    /// launch, no playlist yet) the global prefs count.
+    static func onScreenFilters(
+        attachedScreens: [String],
+        filterInfo: (String?) -> Filter?,
+        fallback: Filter
+    ) -> [Filter] {
+        let filters = scopes(attachedScreens: attachedScreens).compactMap(filterInfo)
+        return filters.isEmpty ? [fallback] : filters
+    }
+
+    /// The usual wait folds a run of quick picks into one pass. A starved
+    /// selection gets the short wait: not zero, because a pass the next
+    /// click can't cancel downloads, and with a full cache evicts, for
+    /// every collection the user passes through.
+    static func delay(selections: [[Candidate]], debounce: TimeInterval, urgent: TimeInterval) -> TimeInterval {
+        selections.contains(where: isStarved) ? urgent : debounce
+    }
+
+    /// One video to fetch for each starved selection, each judged on its
+    /// own. Starved selections that share a video share its download.
+    /// Videos in `avoiding` (failed recently) are passed over for the next
+    /// one in the selection; with none left, no pick.
+    static func criticalPicks(selections: [[Candidate]], avoiding: Set<String> = []) -> [String] {
+        var picks: [String] = []
+        for selection in selections where isStarved(selection) {
+            guard !selection.contains(where: { picks.contains($0.id) }),
+                  let pick = firstPick(selection.map(\.id), avoiding: avoiding) else { continue }
+            picks.append(pick)
+        }
+        return picks
+    }
+
+    /// The first of `ids` that did not fail recently.
+    static func firstPick(_ ids: [String], avoiding: Set<String>) -> String? {
+        ids.first { !avoiding.contains($0) }
+    }
+
+    private static func isStarved(_ selection: [Candidate]) -> Bool {
+        !selection.isEmpty && !selection.contains(where: \.downloaded)
+    }
+}
+

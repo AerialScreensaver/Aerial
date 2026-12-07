@@ -83,6 +83,10 @@ final class WallpaperStatusMonitor: ObservableObject {
         // Stale-build check (one evaluation per launch, restart once per
         // installed build) + post-restart "resolved" log.
         if let loaded {
+            // Watch the extension's process: its exit while the app runs
+            // (the bundle replaced under it) leaves WallpaperAgent with a
+            // dead proxy, which only the missing-extension check sees.
+            WallpaperExtensionHealth.noteExtensionProcess(pid: loaded.pid)
             WallpaperExtensionHealth.evaluate(status: loaded, isRunning: isRunning)
         }
 

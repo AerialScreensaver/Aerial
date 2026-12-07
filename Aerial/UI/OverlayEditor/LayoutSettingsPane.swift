@@ -116,7 +116,7 @@ struct LayoutSettingsPane: View {
     // MARK: - Row builders
 
     @ViewBuilder
-    private func marginRow(label: String, value: Binding<Int>) -> some View {
+    private func marginRow(label: LocalizedStringKey, value: Binding<Int>) -> some View {
         HStack {
             Text(label)
                 .frame(width: 70, alignment: .leading)
@@ -129,7 +129,7 @@ struct LayoutSettingsPane: View {
     }
 
     @ViewBuilder
-    private func shadowStepperRow(label: String, value: Binding<Int>, range: ClosedRange<Int>, suffix: String) -> some View {
+    private func shadowStepperRow(label: LocalizedStringKey, value: Binding<Int>, range: ClosedRange<Int>, suffix: String) -> some View {
         HStack {
             Text(label)
                 .frame(width: 70, alignment: .leading)
@@ -142,19 +142,19 @@ struct LayoutSettingsPane: View {
     }
 
     @ViewBuilder
-    private func shadowSliderRow(label: String, value: Binding<Double>, range: ClosedRange<Double>) -> some View {
+    private func shadowSliderRow(label: LocalizedStringKey, value: Binding<Double>, range: ClosedRange<Double>) -> some View {
         HStack {
             Text(label)
                 .frame(width: 70, alignment: .leading)
             Slider(value: value, in: range)
-            Text(String(format: "%.2f", value.wrappedValue))
+            Text(OverlayNumberFormat.decimal(Double(value.wrappedValue), places: 2))
                 .monospacedDigit()
                 .frame(width: 40, alignment: .trailing)
         }
     }
 
     @ViewBuilder
-    private func shadowOffsetRow(label: String, value: Binding<Double>) -> some View {
+    private func shadowOffsetRow(label: LocalizedStringKey, value: Binding<Double>) -> some View {
         HStack {
             Text(label)
                 .frame(width: 70, alignment: .leading)

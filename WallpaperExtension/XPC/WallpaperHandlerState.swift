@@ -660,6 +660,12 @@ final class HandlerState: @unchecked Sendable {
         return pendingEngineSwitch[key] != nil
     }
 
+    /// The stashed entry, left in place.
+    func pendingSwitch(key: String) -> PlaybackSelection? {
+        lockChecked(); defer { lock.unlock() }
+        return pendingEngineSwitch[key]
+    }
+
     func takePendingSwitch(key: String) -> PlaybackSelection? {
         lockChecked(); defer { lock.unlock() }
         return pendingEngineSwitch.removeValue(forKey: key)

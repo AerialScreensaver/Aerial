@@ -182,7 +182,7 @@ struct VideoInspectorView: View {
                         .frame(width: 20, height: 20)
                         .rotationEffect(.degrees(-90))
                 }
-                Text("Downloading \(Int(progress * 100))%...")
+                Text("Downloading \(OverlayNumberFormat.percent(Int(progress * 100)))...")
                     .font(.system(size: 13))
             }
             .frame(maxWidth: .infinity, minHeight: 32, alignment: .leading)
@@ -255,17 +255,17 @@ struct VideoInspectorView: View {
                     .frame(width: 70, alignment: .leading)
                 FormatBadge(format: effectiveFormat, variant: .current)
             }
-            infoRow("Duration", video.duration > 0 ? formatDuration(video.duration) : "Unknown")
+            infoRow("Duration", video.duration > 0 ? formatDuration(video.duration) : String(localized: "Unknown"))
             infoRow("Source", video.sourceFor(format: effectiveFormat).name)
             // My Videos shows an editable Scene picker above, so skip the read-only row.
             if !state.isMyVideos {
-                infoRow("Scene", video.scene.rawValue.capitalized)
+                infoRow("Scene", video.scene.localizedName)
             }
-            infoRow("Orientation", video.isVertical ? "Vertical" : "Horizontal")
+            infoRow("Orientation", video.isVertical ? String(localized: "Vertical") : String(localized: "Horizontal"))
 
             if video.contentLength > 0 {
                 let mb = Double(video.contentLength) / 1_048_576
-                infoRow("Size", String(format: "%.1f MB", mb))
+                infoRow("Size", "\(OverlayNumberFormat.decimal(mb, places: 1)) MB")
             }
 
             if video.isAvailableOffline {
@@ -286,7 +286,7 @@ struct VideoInspectorView: View {
                     case .downloading(let progress):
                         Image(systemName: "arrow.down.circle")
                             .foregroundColor(.aerial)
-                        Text("Downloading \(Int(progress * 100))%...")
+                        Text("Downloading \(OverlayNumberFormat.percent(Int(progress * 100)))...")
                             .font(.system(size: 12))
                             .foregroundColor(.secondary)
                     case .queued:
@@ -411,7 +411,7 @@ struct VideoInspectorView: View {
         state.refreshTrigger += 1
     }
 
-    private func infoRow(_ label: String, _ value: String) -> some View {
+    private func infoRow(_ label: LocalizedStringKey, _ value: String) -> some View {
         HStack {
             Text(label)
                 .font(.system(size: 11, weight: .medium))

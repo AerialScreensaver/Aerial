@@ -9,11 +9,16 @@ import AppKit
 import ExtensionFoundation
 import Foundation
 import IOSurface
+import os
 
 @main
 final class Aerial4WallpaperExtension: NSObject, AppExtension {
     override required init() {
         super.init()
+
+        // Before anything resolves a localized string (fallback messages,
+        // overlay labels): follow the app's "Language override" setting.
+        UILanguageOverride.applyAtLaunch()
 
         // Live display enumeration: NSScreen is frozen at first access
         // in this appex (no NSApplication run loop), so a monitor that
@@ -132,15 +137,22 @@ final class Aerial4WallpaperExtension: NSObject, AppExtension {
         typealias EncodeXPCFunc = @convention(c) (AnyObject, Selector, xpc_object_t, NSString) -> Void
 
         // First snapshot only: which path ran, so a regression isn't silent again.
-        var loggedPath = false
+        // The block runs on whichever XPC thread encodes: lock the flag.
+        let loggedPath = OSAllocatedUnfairLock(initialState: false)
+        let shouldLogPath: @Sendable () -> Bool = {
+            loggedPath.withLock { logged in
+                guard !logged else { return false }
+                logged = true
+                return true
+            }
+        }
         let block: @convention(block) (AnyObject, NSCoder) -> Void = { obj, coder in
             let surfacePtr = Unmanaged.passUnretained(obj).toOpaque()
                 .load(fromByteOffset: rawValueOffset, as: UnsafeRawPointer?.self)
             guard coder.isKind(of: nsxpcCoderClass),
                   let surfacePtr,
                   let imp = class_getMethodImplementation(object_getClass(coder), encodeXPCSel) else {
-                if !loggedPath {
-                    loggedPath = true
+                if shouldLogPath() {
                     debugLog("  [Swizzle] snapshot encode: original path (coder=\(type(of: coder)), surface=\(surfacePtr != nil))")
                 }
                 origFunc(obj, sel, coder)
@@ -151,8 +163,7 @@ final class Aerial4WallpaperExtension: NSObject, AppExtension {
             ObjCException.attempt("WallpaperSnapshotXPC.encodeWithCoder:") {
                 encodeXPC(coder, encodeXPCSel, IOSurfaceCreateXPCObject(surface), "surface")
             }
-            if !loggedPath {
-                loggedPath = true
+            if shouldLogPath() {
                 debugLog("  [Swizzle] snapshot encode: direct \"surface\" via \(type(of: coder)) (\(IOSurfaceGetWidth(surface))x\(IOSurfaceGetHeight(surface)))")
             }
         }

@@ -303,7 +303,7 @@ final class ExternalCacheImage {
                           "-nospotlight", "-plist", bundle], timeout: 60)
         guard result.status == 0, Self.backingVolumeMounted(image: bundle) else {
             errorLog("💽 create failed in \(folder) (hdiutil exit \(result.status)): \(result.stderr)")
-            throw CommandError(message: "Could not create the disk image (hdiutil exit \(result.status)): \(result.stderr)")
+            throw CommandError(message: String(localized: "Could not create the disk image (hdiutil exit \(result.status)): \(result.stderr)"))
         }
         return bundle
     }
@@ -365,7 +365,7 @@ final class ExternalCacheImage {
     /// network volumes are probed; local drives go straight to hdiutil.
     static func imageHostingProblem(folder: String) -> String? {
         guard volumeIsNetwork(folder), !supportsFullSync(folder: folder) else { return nil }
-        return "This folder is on a network share (\(volumeFormat(folder))) whose server does not support full-sync writes, so macOS cannot keep a disk image on it — nothing written to the image would survive. Enable Time Machine support for this share on the NAS (that adds full sync), or choose a folder on a local drive."
+        return String(localized: "This folder is on a network share (\(volumeFormat(folder))) whose server does not support full-sync writes, so macOS cannot keep a disk image on it — nothing written to the image would survive. Enable Time Machine support for this share on the NAS (that adds full sync), or choose a folder on a local drive.")
     }
 
     /// Attach `image` at the mount point and return its device entry.
@@ -374,7 +374,7 @@ final class ExternalCacheImage {
     /// dirty volume after a yank (retry with -autofsck).
     private func attach(image: String) throws -> String {
         guard Self.backingVolumeMounted(image: image) else {
-            throw CommandError(message: "The drive holding \(image) is not connected")
+            throw CommandError(message: String(localized: "The drive holding \(image) is not connected"))
         }
         let mp = Self.mountPoint
         if Self.isAttached() {
@@ -394,7 +394,7 @@ final class ExternalCacheImage {
         }
         guard result.status == 0, Self.isAttached() else {
             errorLog("💽 attach of \(image) failed (hdiutil exit \(result.status)): \(result.stderr)")
-            throw CommandError(message: "Could not attach the disk image (hdiutil exit \(result.status)): \(result.stderr)")
+            throw CommandError(message: String(localized: "Could not attach the disk image (hdiutil exit \(result.status)): \(result.stderr)"))
         }
         let device = Self.deviceEntry(fromAttachPlist: result.stdout, mountPoint: mp) ?? "?"
         let marker = Cache.externalCacheMarkerPath
@@ -571,7 +571,7 @@ final class ExternalCacheImage {
             }
         }
         guard !Self.isAttached() else {
-            throw CommandError(message: "Could not detach the disk image (hdiutil exit \(result.status)): \(result.stderr)")
+            throw CommandError(message: String(localized: "Could not detach the disk image (hdiutil exit \(result.status)): \(result.stderr)"))
         }
     }
 
@@ -592,7 +592,7 @@ final class ExternalCacheImage {
                 debugLog("💽 image is attached at \(mp) — detaching it before mounting at our mount point")
                 let result = run(["detach", mp], timeout: 30)
                 if result.status != 0 {
-                    throw CommandError(message: "The disk image is already open at \(mp) and could not be closed: \(result.stderr)")
+                    throw CommandError(message: String(localized: "The disk image is already open at \(mp) and could not be closed: \(result.stderr)"))
                 }
             }
         }
@@ -603,7 +603,7 @@ final class ExternalCacheImage {
         var isDir: ObjCBool = false
         if fm.fileExists(atPath: mp, isDirectory: &isDir) {
             guard isDir.boolValue else {
-                throw CommandError(message: "\(mp) exists and is not a directory")
+                throw CommandError(message: String(localized: "\(mp) exists and is not a directory"))
             }
             if let entries = try? fm.contentsOfDirectory(atPath: mp), !entries.isEmpty {
                 // Shadowed by the mount, never deleted. Stray files here
@@ -689,7 +689,7 @@ final class ExternalCacheImage {
         do {
             try proc.run()
         } catch {
-            return Result(status: -1, stdout: Data(), stderr: "could not launch hdiutil: \(error.localizedDescription)")
+            return Result(status: -1, stdout: Data(), stderr: String(localized: "could not launch hdiutil: \(error.localizedDescription)"))
         }
         let readers = DispatchGroup()
         var outData = Data()

@@ -87,6 +87,9 @@ final class PoiStringProvider {
     private let lock = NSLock()
     private var loadAttempted = false
     private var table: [String: String] = [:]
+    /// The language override `table` was loaded under: a change of the
+    /// setting reloads on the next lookup, in whichever process notices.
+    private var loadedOverride = ""
 
     /// Probed in priority order. The Apple macOS source carries the
     /// canonical bundle; tvOS 26 is a fallback when the user disabled it
@@ -98,8 +101,10 @@ final class PoiStringProvider {
     private func loadedTable() -> [String: String] {
         lock.lock()
         defer { lock.unlock() }
-        if !loadAttempted {
+        let override = PrefsAdvanced.ciOverrideLanguage
+        if !loadAttempted || override != loadedOverride {
             loadAttempted = true
+            loadedOverride = override
             table = loadTable() ?? [:]
         }
         return table

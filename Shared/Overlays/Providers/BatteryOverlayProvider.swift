@@ -92,8 +92,8 @@ private struct BatteryOverlayContent: View {
     }
 
     private func labelText(hasBattery: Bool, percent: Int) -> String {
-        guard hasBattery else { return "AC Power" }
-        return "\(percent)%"
+        guard hasBattery else { return String(localized: "AC Power") }
+        return OverlayNumberFormat.percent(percent)
     }
 }
 
@@ -142,7 +142,7 @@ private struct BatterySettingsContent: View {
                         in: 20...100,
                         step: 5
                     )
-                    Text("\(hideAboveThreshold)%")
+                    Text(verbatim: OverlayNumberFormat.percent(hideAboveThreshold))
                         .font(.callout.monospacedDigit())
                         .frame(width: 48, alignment: .trailing)
                 }

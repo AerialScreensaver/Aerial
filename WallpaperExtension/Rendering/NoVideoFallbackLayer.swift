@@ -31,13 +31,13 @@ import QuartzCore
 final class NoVideoFallbackLayer: CALayer {
 
     /// Same wording as the 4.0 saver (neither target ships a strings table).
-    static let message = "No videos found, please check your settings or download videos in Aerial.app"
+    static let message = String(localized: "No videos found, please check your settings or download videos in Aerial.app")
 
     /// The one "no videos" case the user cannot fix from the extension's
     /// side: a plain cache folder outside /Users/Shared (external drive or
     /// home folder), which this sandboxed process can never read.
     /// Companion offers the conversion.
-    static let externalDriveMessage = "Your video cache is in a folder the wallpaper can't read. Open Aerial and follow the prompt to move it into a disk image (Settings › Cache)."
+    static let externalDriveMessage = String(localized: "Your video cache is in a folder the wallpaper can't read. Open Aerial and follow the prompt to move it into a disk image (Settings › Cache).")
 
     /// What the label says; set once by `make`.
     private var messageText: String = NoVideoFallbackLayer.message

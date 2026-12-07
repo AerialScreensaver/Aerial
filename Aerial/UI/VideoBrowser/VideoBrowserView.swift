@@ -51,7 +51,7 @@ struct VideoBrowserView: View {
             // (rather than the NavigationSplitView root) land the
             // items in the detail column's trailing toolbar slot —
             // top-right of the window — instead of the sidebar.
-            .searchable(text: $state.searchText, prompt: "Search videos…")
+            .searchable(text: $state.searchText, prompt: String(localized: "Search videos…"))
             .modifier(MinimizedSearchToolbar())
             .toolbar {
                 // Centered Spacer eats the flexible toolbar space so
@@ -68,8 +68,8 @@ struct VideoBrowserView: View {
                         }) {
                             Image(systemName: state.viewMode == .grid ? "list.bullet" : "square.grid.2x2")
                         }
-                        .help(state.viewMode == .grid ? "Switch to list" : "Switch to grid")
-                        .accessibilityLabel(state.viewMode == .grid ? "Switch to list" : "Switch to grid")
+                        .help(state.viewMode == .grid ? String(localized: "Switch to list") : String(localized: "Switch to grid"))
+                        .accessibilityLabel(state.viewMode == .grid ? String(localized: "Switch to list") : String(localized: "Switch to grid"))
                     }
                 }
                 // Sits immediately to the left of the .searchable field

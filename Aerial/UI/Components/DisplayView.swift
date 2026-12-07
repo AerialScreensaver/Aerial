@@ -139,8 +139,8 @@ class DisplayView: NSView {
         for screen in displayDetection.screens {
             let sRect = NSRect(x: minX + (screen.zeroedOrigin.x/scaleFactor),
                                y: minY + (screen.zeroedOrigin.y/scaleFactor),
-                               width: screen.bottomLeftFrame.width/scaleFactor,
-                               height: screen.bottomLeftFrame.height/scaleFactor)
+                               width: screen.spannedFrame.width/scaleFactor,
+                               height: screen.spannedFrame.height/scaleFactor)
 
             let sPath = NSBezierPath(rect: sRect)
             screenBorderColor.setFill()

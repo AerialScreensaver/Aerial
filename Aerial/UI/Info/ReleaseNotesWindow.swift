@@ -92,7 +92,7 @@ final class ReleaseNotesModel: ObservableObject {
         guard items.isEmpty else { return }
         guard let feedString = Bundle.main.object(forInfoDictionaryKey: "SUFeedURL") as? String,
               let feedURL = URL(string: feedString) else {
-            errorMessage = "No update feed configured."
+            errorMessage = String(localized: "No update feed configured.")
             return
         }
         isLoading = true
@@ -111,7 +111,7 @@ final class ReleaseNotesModel: ObservableObject {
                 }
             } catch {
                 isLoading = false
-                errorMessage = "Couldn't load the update feed — check your connection.\n(\(error.localizedDescription))"
+                errorMessage = String(localized: "Couldn't load the update feed — check your connection.\n(\(error.localizedDescription))")
             }
         }
     }
@@ -126,7 +126,7 @@ final class ReleaseNotesModel: ObservableObject {
         notesMarkdown = nil
         guard let item = items.first(where: { $0.version == version }),
               let notesURL = item.notesURL else {
-            notesMarkdown = "_No release notes for this version._"
+            notesMarkdown = String(localized: "_No release notes for this version._")
             return
         }
         Task {
@@ -139,7 +139,7 @@ final class ReleaseNotesModel: ObservableObject {
                 }
             } catch {
                 if selectedVersion == version {
-                    notesMarkdown = "_Couldn't load the notes for this version._"
+                    notesMarkdown = String(localized: "_Couldn't load the notes for this version._")
                 }
             }
         }
@@ -275,14 +275,13 @@ final class ReleaseNotesWindowController: NSWindowController {
 
     static func show() {
         if let existing = current {
-            existing.window?.makeKeyAndOrderFront(nil)
-            NSApp.activate(ignoringOtherApps: true)
+            if let window = existing.window { MainActor.assumeIsolated { WindowFronting.front(window) } }
             return
         }
         let hosting = NSHostingController(rootView: ReleaseNotesView())
         let window = NSWindow(contentViewController: hosting)
         window.styleMask = [.titled, .closable, .miniaturizable, .resizable]
-        window.title = "What's New in Aerial"
+        window.title = String(localized: "What's New in Aerial")
         window.setContentSize(NSSize(width: 720, height: 480))
         window.isReleasedWhenClosed = false
         window.center()
@@ -290,6 +289,6 @@ final class ReleaseNotesWindowController: NSWindowController {
         let controller = ReleaseNotesWindowController(window: window)
         current = controller
         controller.showWindow(nil)
-        NSApp.activate(ignoringOtherApps: true)
+        MainActor.assumeIsolated { WindowFronting.front(window) }
     }
 }

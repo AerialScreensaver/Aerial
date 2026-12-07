@@ -140,6 +140,13 @@ struct CompanionSettings: Codable {
     /// check, once per installed build). Optional for back-compat decode.
     var agentRestartedForIdentity: String?
 
+    /// Identity of the bundled appex for which the missing-extension check
+    /// has already looked (and restarted WallpaperAgent if it had to). In
+    /// screen-saver-only installs "no extension running" is normal, so the
+    /// check acts once per installed build, i.e. after an update. Optional
+    /// for back-compat decode.
+    var agentCheckedForIdentity: String?
+
     // MARK: - Now Playing Settings
 
     /// Reverse-DNS identifiers of `NowPlayingSource` implementations
@@ -227,7 +234,8 @@ struct CompanionSettings: Codable {
         legacyMigrationPending: nil,
         dockQuitExplained: nil,
         dockDownloadBadge: nil,
-        agentRestartedForIdentity: nil
+        agentRestartedForIdentity: nil,
+        agentCheckedForIdentity: nil
     )
 
     // MARK: - File Location
@@ -287,7 +295,8 @@ struct CompanionSettings: Codable {
          legacyMigrationPending: Bool? = nil,
          dockQuitExplained: Bool? = nil,
          dockDownloadBadge: Bool? = nil,
-         agentRestartedForIdentity: String? = nil) {
+         agentRestartedForIdentity: String? = nil,
+         agentCheckedForIdentity: String? = nil) {
         self.intLaunchMode = intLaunchMode
         self.debugMode = debugMode
         self.firstTimeSetup = firstTimeSetup
@@ -323,6 +332,7 @@ struct CompanionSettings: Codable {
         self.dockQuitExplained = dockQuitExplained
         self.dockDownloadBadge = dockDownloadBadge
         self.agentRestartedForIdentity = agentRestartedForIdentity
+        self.agentCheckedForIdentity = agentCheckedForIdentity
     }
 
     // MARK: - Backward-Compatible Decoding
@@ -366,5 +376,6 @@ struct CompanionSettings: Codable {
         dockQuitExplained = try container.decodeIfPresent(Bool.self, forKey: .dockQuitExplained)
         dockDownloadBadge = try container.decodeIfPresent(Bool.self, forKey: .dockDownloadBadge)
         agentRestartedForIdentity = try container.decodeIfPresent(String.self, forKey: .agentRestartedForIdentity)
+        agentCheckedForIdentity = try container.decodeIfPresent(String.self, forKey: .agentCheckedForIdentity)
     }
 }

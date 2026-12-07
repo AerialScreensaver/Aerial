@@ -21,7 +21,7 @@ final class VideoBrowserWindowController: NSWindowController {
             backing: .buffered,
             defer: false
         )
-        window.title = "Video Library"
+        window.title = String(localized: "Video Library")
         window.contentViewController = hosting
         window.isReleasedWhenClosed = false
         window.minSize = NSSize(width: 1230, height: 830)
@@ -33,10 +33,12 @@ final class VideoBrowserWindowController: NSWindowController {
         // 15.6 not 15.2: highest 15.x we tested. 15.x doesn't render Tahoe chrome anyway, so NSWindow is visually identical.
         if #available(macOS 15.6, *) {
             openWindow(id: "videoBrowser")
+            // The scene request alone never activates the app: from the
+            // popover the Library could open behind the frontmost app.
+            WindowFronting.shared.request(.library)
         } else {
             shared.showWindow(nil)
-            shared.window?.makeKeyAndOrderFront(nil)
-            NSApp.activate(ignoringOtherApps: true)
+            if let window = shared.window { WindowFronting.front(window) }
         }
     }
 

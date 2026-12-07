@@ -13,6 +13,7 @@
 
 import AppKit
 import Foundation
+import PaperSaverKit
 import UniformTypeIdentifiers
 
 enum DiagnosticsExporter {
@@ -43,9 +44,9 @@ enum DiagnosticsExporter {
     @MainActor
     static func exportInteractively() {
         let panel = NSSavePanel()
-        panel.title = "Export Diagnostics"
-        panel.message = "Saves a zip of Aerial's logs and settings to attach to a bug report."
-        panel.prompt = "Export"
+        panel.title = String(localized: "Export Diagnostics")
+        panel.message = String(localized: "Saves a zip of Aerial's logs and settings to attach to a bug report.")
+        panel.prompt = String(localized: "Export")
         panel.allowedContentTypes = [.zip]
         panel.nameFieldStringValue = defaultArchiveName()
         panel.directoryURL = FileManager.default.urls(for: .desktopDirectory, in: .userDomainMask).first
@@ -69,7 +70,7 @@ enum DiagnosticsExporter {
                 errorLog("🩺 Diagnostics export failed: \(error.localizedDescription)")
                 DispatchQueue.main.async {
                     Helpers.showErrorAlert(
-                        question: "Diagnostics export failed",
+                        question: String(localized: "Diagnostics export failed"),
                         text: error.localizedDescription
                     )
                 }
@@ -137,7 +138,7 @@ enum DiagnosticsExporter {
                         bundleDir.path, destination.path]
         )
         guard fm.fileExists(atPath: destination.path) else {
-            throw ExportError(message: "Could not create the archive. \(result ?? "")")
+            throw ExportError(message: String(localized: "Could not create the archive. \(result ?? "")"))
         }
     }
 
@@ -321,6 +322,18 @@ enum DiagnosticsExporter {
         }
         lines.append("Auto-restart sentinel: \(Preferences.agentRestartedForIdentity ?? "none")")
         lines.append("Wallpaper mode: \(Preferences.wallpaperMode) (chosen=\(Preferences.wallpaperModeChosen)), desktop wallpaper active: \(WallpaperControl.shared.desktopWallpaperActive)")
+        if let store = try? PaperSaverKit.PaperSaver().readStore() {
+            let current = WallpaperControl.aerialDesktop(in: store, targets: WallpaperControl.desktopTargetsNow(scope: .currentSpaces))
+            let all = WallpaperControl.aerialDesktop(in: store, targets: WallpaperControl.desktopTargetsNow(scope: .allSpaces))
+            lines.append("Desktop on current Spaces: \(current)")
+            lines.append("Desktop on all Spaces: \(all)")
+            lines.append("Store-wide desktop default is Aerial: \(WallpaperControl.isAerialSystemWallpaper() == true)")
+        } else {
+            lines.append("Desktop on Spaces: wallpaper store unreadable")
+        }
+        lines.append("Agent check sentinel: \(Preferences.agentCheckedForIdentity ?? "none")")
+        lines.append("Missing-extension check: \(WallpaperExtensionHealth.lastMissingExtensionNote); restarts this hour: \(WallpaperExtensionHealth.missingExtensionRestartsThisHour) of \(WallpaperExtensionHealth.missingExtensionRestartLimit)")
+        lines.append("Stale registrations: \(WallpaperExtensionHealth.lastRegistrationNote)")
         lines.append("Saver advance at launch: \(PrefsVideos.saverAdvanceAtLaunch)")
         lines.append(contentsOf: WallpaperStoreSummary.describeCurrentStore())
         lines.append("")

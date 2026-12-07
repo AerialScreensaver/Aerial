@@ -63,3 +63,50 @@ struct PrefsAdvanced {
         set { manager.setValue(newValue.rawValue, forKeyPath: \.advanced.intOverlapWorkaround) }
     }
 }
+
+/// Makes the "Language override" setting (Advanced) drive the interface
+/// language of this process as well as the video descriptions.
+///
+/// The localization a process uses is fixed when its bundle first resolves
+/// a string, so this must run at the very start of the app and of the
+/// wallpaper extension; a change in Settings applies at the next launch.
+enum UILanguageOverride {
+    /// Records the language this code wrote, so clearing the override
+    /// removes only our own value and not a per-app language the user
+    /// picked in System Settings.
+    private static let markerKey = "AerialUILanguageOverride"
+    private static let appleLanguagesKey = "AppleLanguages"
+
+    /// The setting stores feed-style codes ("zh_CN", "pt_BR"); macOS wants
+    /// language identifiers ("zh-Hans", "pt-BR").
+    static func appleLanguage(for code: String) -> String {
+        switch code {
+        case "zh_CN": return "zh-Hans"
+        case "zh_TW": return "zh-Hant"
+        default: return code.replacingOccurrences(of: "_", with: "-")
+        }
+    }
+
+    /// The override first, then the user's own system languages, so a
+    /// language Aerial has no translation for falls back to what the user
+    /// normally sees and not straight to English.
+    static func languageList(override code: String, systemLanguages: [String]) -> [String] {
+        let first = appleLanguage(for: code)
+        return [first] + systemLanguages.filter { $0 != first }
+    }
+
+    static func applyAtLaunch() {
+        let defaults = UserDefaults.standard
+        let code = PrefsAdvanced.ciOverrideLanguage
+        guard !code.isEmpty else {
+            if defaults.object(forKey: markerKey) != nil {
+                defaults.removeObject(forKey: appleLanguagesKey)
+                defaults.removeObject(forKey: markerKey)
+            }
+            return
+        }
+        let system = defaults.persistentDomain(forName: UserDefaults.globalDomain)?[appleLanguagesKey] as? [String] ?? []
+        defaults.set(languageList(override: code, systemLanguages: system), forKey: appleLanguagesKey)
+        defaults.set(code, forKey: markerKey)
+    }
+}

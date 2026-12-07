@@ -27,6 +27,13 @@ class OverlayState: ObservableObject {
     /// Location text from the current video's POI data
     @Published var locationText: String?
     @Published var locationVisible: Bool = false
+    /// Ten seconds have passed since the current location text appeared.
+    /// Only hides the location overlays set to "10 seconds"; each overlay
+    /// reads its own setting (`LocationOverlayText.isShown`).
+    @Published var locationFadedOut: Bool = false
+    /// Bumped per shown text, so a pending ten-second timer only ever
+    /// hides the text it was started for.
+    private var locationShowGeneration = 0
 
     /// Config-based overlay instances
     @Published var configInstances: [OverlayInstance] = []
@@ -382,7 +389,7 @@ class OverlayState: ObservableObject {
     private func makeVersionBannerText() -> String {
         let version = Bundle.main.infoDictionary?["CFBundleShortVersionString"] as? String ?? "1.0"
         let build = Bundle.main.infoDictionary?["CFBundleVersion"] as? String ?? "1"
-        return "Version \(version) (\(build))"
+        return String(localized: "Version \(version) (\(build))")
     }
 
     /// Shows version banner for the config-based rendering path.
@@ -412,18 +419,25 @@ class OverlayState: ObservableObject {
         lastShownPoiIndex = nil
     }
 
-    /// Show the location text with fade-in, optionally scheduling a fade-out
+    /// Show the location text with fade-in, optionally scheduling a fade-out.
+    /// `fadeOutAfter` is set when ANY location overlay fades: each overlay
+    /// then decides by its own setting whether `locationFadedOut` hides it.
     private func showLocationText(_ text: String, fadeOutAfter: Double? = nil) {
+        locationShowGeneration += 1
+        let generation = locationShowGeneration
         withAnimation(.easeIn(duration: 1.0)) {
             locationText = text
             locationVisible = true
+            locationFadedOut = false
         }
 
         if let delay = fadeOutAfter {
             DispatchQueue.main.asyncAfter(deadline: .now() + delay) { [weak self] in
-                guard let self = self else { return }
+                // A newer text (next POI, next video) restarts its own ten
+                // seconds; this timer used to hide it early.
+                guard let self = self, generation == self.locationShowGeneration else { return }
                 withAnimation(.easeOut(duration: 1.0)) {
-                    self.locationVisible = false
+                    self.locationFadedOut = true
                 }
             }
         }
@@ -435,15 +449,19 @@ class OverlayState: ObservableObject {
         // Only show location if there's a location overlay in the config
         let hasLocationOverlay = configInstances.contains { $0.kind == .location }
         guard hasLocationOverlay, let video = currentVideo else {
+            locationShowGeneration += 1   // drop any pending ten-second timer
             locationText = nil
             locationVisible = false
+            locationFadedOut = false
             return
         }
 
-        // Read time setting from the first location instance
-        let locationInstance = configInstances.first { $0.kind == .location }
-        let timeSetting = locationInstance?.typeSettings["time"]?.asString ?? "always"
-        let fadeOutDuration: Double? = timeSetting == "tenSeconds" ? 10.0 : nil
+        // Timed when any location overlay fades; each one reads its own
+        // "Display" setting when it draws.
+        let anyFades = configInstances.contains {
+            $0.kind == .location && LocationOverlayText.fades($0)
+        }
+        let fadeOutDuration: Double? = anyFades ? 10.0 : nil
 
         let poiStringProvider = PoiStringProvider.sharedInstance
 
@@ -493,9 +511,11 @@ class OverlayState: ObservableObject {
     private func showFallbackLocation(video: AerialVideo, fadeOutAfter: Double?) {
         let text = !video.secondaryName.isEmpty ? video.secondaryName : video.name
         guard !text.isEmpty else {
+            locationShowGeneration += 1   // drop any pending ten-second timer
             withAnimation(.easeOut(duration: 0.5)) {
                 locationText = nil
                 locationVisible = false
+                locationFadedOut = false
             }
             return
         }

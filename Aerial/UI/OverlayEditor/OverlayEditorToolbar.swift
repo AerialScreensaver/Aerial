@@ -68,9 +68,9 @@ struct OverlayEditorToolbar: View {
 
             // Scale picker
             Picker("Scale", selection: $state.previewScale) {
-                Text("50%").tag(CGFloat(0.5))
-                Text("75%").tag(CGFloat(0.75))
-                Text("100%").tag(CGFloat(1.0))
+                Text(OverlayNumberFormat.percent(50)).tag(CGFloat(0.5))
+                Text(OverlayNumberFormat.percent(75)).tag(CGFloat(0.75))
+                Text(OverlayNumberFormat.percent(100)).tag(CGFloat(1.0))
             }
             .pickerStyle(.segmented)
             .fixedSize()

@@ -114,8 +114,8 @@ struct VideoBrowserCardView: View {
                         .foregroundColor(hasOverride ? .aerial : .secondary)
                 }
                 .buttonStyle(.borderless)
-                .help(video.timeOfDay.capitalized)
-                .accessibilityLabel("Time of day: \(video.timeOfDay.capitalized). Tap to override.")
+                .help(localizedTimeOfDay(video.timeOfDay))
+                .accessibilityLabel("Time of day: \(localizedTimeOfDay(video.timeOfDay)). Tap to override.")
                 .popover(isPresented: $showingOverridePicker) {
                     TimeOfDayOverrideView(video: video, state: state)
                         .padding(12)
@@ -125,7 +125,7 @@ struct VideoBrowserCardView: View {
                 Image(systemName: sceneIcon(video.scene))
                     .font(.system(size: 13))
                     .foregroundColor(.secondary)
-                    .help(video.scene.rawValue.capitalized)
+                    .help(video.scene.localizedName)
 
                 // Duration
                 if video.duration > 0 {
@@ -143,8 +143,8 @@ struct VideoBrowserCardView: View {
                         .foregroundColor(PrefsVideos.favorites.contains(video.id) ? .yellow : .secondary)
                 }
                 .buttonStyle(.borderless)
-                .help(PrefsVideos.favorites.contains(video.id) ? "Remove from favorites" : "Add to favorites")
-                .accessibilityLabel(PrefsVideos.favorites.contains(video.id) ? "Remove from favorites" : "Add to favorites")
+                .help(PrefsVideos.favorites.contains(video.id) ? String(localized: "Remove from favorites") : String(localized: "Add to favorites"))
+                .accessibilityLabel(PrefsVideos.favorites.contains(video.id) ? String(localized: "Remove from favorites") : String(localized: "Add to favorites"))
 
                 // Hidden toggle
                 Button(action: { toggleHidden() }) {
@@ -153,8 +153,8 @@ struct VideoBrowserCardView: View {
                         .foregroundColor(PrefsVideos.hidden.contains(video.id) ? .red : .secondary)
                 }
                 .buttonStyle(.borderless)
-                .help(PrefsVideos.hidden.contains(video.id) ? "Unhide this video" : "Hide this video")
-                .accessibilityLabel(PrefsVideos.hidden.contains(video.id) ? "Unhide this video" : "Hide this video")
+                .help(PrefsVideos.hidden.contains(video.id) ? String(localized: "Unhide this video") : String(localized: "Hide this video"))
+                .accessibilityLabel(PrefsVideos.hidden.contains(video.id) ? String(localized: "Unhide this video") : String(localized: "Hide this video"))
             }
         }
         .padding(6)

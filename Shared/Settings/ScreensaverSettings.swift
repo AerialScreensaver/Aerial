@@ -280,6 +280,14 @@ struct DisplaySettings: Codable {
     /// it is the undocked external the layout was made for).
     var singleDisplayOverlayScreenName: String
 
+    /// Spanned laid out by the displays' physical sizes (Settings › Displays › Match physical
+    /// display sizes). Off unless true: a display can report a size that is not its own, and
+    /// the video is enlarged more on a smaller, sharper display.
+    var spannedPhysicalSize: Bool?
+    /// A display's diagonal in inches as the user entered it, by the display's UUID
+    /// (`Screen.uuid`). Used in place of the size the display reports.
+    var displayDiagonals: [String: Double]?
+
     static let `default` = DisplaySettings(
         intDisplayMode: 0,  // DisplayMode.allDisplays
         intViewingMode: 0,  // ViewingMode.independent
@@ -314,6 +322,9 @@ extension DisplaySettings {
         intSingleDisplayOverride = try container.decodeIfPresent(Int.self, forKey: .intSingleDisplayOverride) ?? SingleDisplayOverride.play.rawValue
         singleDisplayOverlayScreenUUID = try container.decodeIfPresent(String.self, forKey: .singleDisplayOverlayScreenUUID) ?? ""
         singleDisplayOverlayScreenName = try container.decodeIfPresent(String.self, forKey: .singleDisplayOverlayScreenName) ?? ""
+        // 2026-12: optional, nil in every existing file.
+        spannedPhysicalSize = try container.decodeIfPresent(Bool.self, forKey: .spannedPhysicalSize)
+        displayDiagonals = try container.decodeIfPresent([String: Double].self, forKey: .displayDiagonals)
     }
 }
 

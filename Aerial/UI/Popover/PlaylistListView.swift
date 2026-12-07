@@ -106,11 +106,11 @@ struct PlaylistListView<MenuContent: View>: View {
                         : isCameraPaused ? "video.fill"
                         : (playbackManager.isPaused ? "play.fill" : "pause.fill")
                     let label: String = isBatteryPaused
-                        ? "Resume (paused on battery)"
-                        : thermalCause == .thermalPressure ? "Resume (paused — thermal pressure)"
-                        : thermalCause == .lowPowerMode ? "Resume (paused — Low Power Mode)"
-                        : isCameraPaused ? "Resume (paused — camera in use)"
-                        : (playbackManager.isPaused ? "Resume" : "Pause")
+                        ? String(localized: "Resume (paused on battery)")
+                        : thermalCause == .thermalPressure ? String(localized: "Resume (paused — thermal pressure)")
+                        : thermalCause == .lowPowerMode ? String(localized: "Resume (paused — Low Power Mode)")
+                        : isCameraPaused ? String(localized: "Resume (paused — camera in use)")
+                        : (playbackManager.isPaused ? String(localized: "Resume") : String(localized: "Pause"))
                     Button(action: { playbackManager.togglePause() }) {
                         Image(systemName: icon)
                             .font(.system(size: 16, weight: .semibold))
@@ -165,11 +165,11 @@ struct PlaylistListView<MenuContent: View>: View {
                         Image(systemName: timeOfDayIcon(video.timeOfDay))
                             .font(.system(size: 16))
                             .foregroundColor(.secondary)
-                            .help(video.timeOfDay.capitalized)
+                            .help(localizedTimeOfDay(video.timeOfDay))
                         Image(systemName: sceneIcon(video.scene))
                             .font(.system(size: 16))
                             .foregroundColor(.secondary)
-                            .help(video.scene.rawValue.capitalized)
+                            .help(video.scene.localizedName)
                     }
                 }
                 if let duration = entry.duration {
@@ -266,11 +266,11 @@ struct PlaylistListView<MenuContent: View>: View {
                         Image(systemName: timeOfDayIcon(video.timeOfDay))
                             .font(.system(size: 16))
                             .foregroundColor(.secondary)
-                            .help(video.timeOfDay.capitalized)
+                            .help(localizedTimeOfDay(video.timeOfDay))
                         Image(systemName: sceneIcon(video.scene))
                             .font(.system(size: 16))
                             .foregroundColor(.secondary)
-                            .help(video.scene.rawValue.capitalized)
+                            .help(video.scene.localizedName)
                     }
                 }
                 if let duration = entry.duration {

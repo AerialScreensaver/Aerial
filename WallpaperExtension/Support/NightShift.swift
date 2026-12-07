@@ -16,7 +16,7 @@ struct NightShift {
     static var nightShiftSunset = Date()
 
     // swiftlint:disable:next large_tuple
-    static func getInformation() -> (Bool, sunrise: Date?, sunset: Date?, error: String?) {
+    static func getInformation(quiet: Bool = false) -> (Bool, sunrise: Date?, sunset: Date?, error: String?) {
         // Primary path: cached NightShift times written by the Companion's
         // LocationProvider to PrefsTime. This is the canonical source on
         // modern macOS (Sonoma+), where the sandboxed extension cannot run
@@ -30,7 +30,7 @@ struct NightShift {
             nightShiftSunset = sunset
             nightShiftAvailable = true
             isNightShiftDataCached = true
-            debugLog("NightShift using PrefsTime cached data")
+            if !quiet { debugLog("NightShift using PrefsTime cached data") }
             return (true, sunrise, sunset, nil)
         }
 

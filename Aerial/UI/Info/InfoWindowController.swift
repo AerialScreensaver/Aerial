@@ -26,7 +26,7 @@ class InfoWindowController: NSWindowController {
             defer: false
         )
 
-        window.title = "About Aerial"
+        window.title = String(localized: "About Aerial")
         window.contentViewController = hostingController
         window.isReleasedWhenClosed = false
         window.center()
@@ -37,7 +37,6 @@ class InfoWindowController: NSWindowController {
     func showAboutWindow() {
         window?.center()
         showWindow(nil)
-        window?.makeKeyAndOrderFront(nil)
-        NSApp.activate(ignoringOtherApps: true)
+        if let window { MainActor.assumeIsolated { WindowFronting.front(window) } }
     }
 }

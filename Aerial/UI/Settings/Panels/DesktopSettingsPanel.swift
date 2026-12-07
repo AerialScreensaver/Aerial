@@ -61,22 +61,25 @@ struct DesktopSettingsPanel: View {
     /// Reverse status channel — drives the Troubleshooting box's
     /// "running extension version" line.
     @ObservedObject private var statusMonitor = WallpaperStatusMonitor.shared
-    @State private var isRestartingAgent = false
+    /// Process-wide (see `AgentRestartActivity`): survives this view being
+    /// unmounted and remounted while a restart runs.
+    @ObservedObject private var restartActivity = AgentRestartActivity.shared
+    private var isRestartingAgent: Bool { restartActivity.inFlight }
     /// Mirror of `Preferences.showRestartWallpaperButton` — the
     /// Troubleshooting checkbox that adds a restart button to the menu
     /// bar popover and the Home dashboard.
     @State private var showRestartButton = false
 
     private let autoAdvanceIntervals: [(label: String, minutes: Int)] = [
-        ("15 minutes", 15),
-        ("30 minutes", 30),
-        ("1 hour", 60),
-        ("2 hours", 120),
-        ("3 hours", 180),
-        ("4 hours", 240),
-        ("8 hours", 480),
-        ("12 hours", 720),
-        ("Daily", 1440),
+        (String(localized: "15 minutes"), 15),
+        (String(localized: "30 minutes"), 30),
+        (String(localized: "1 hour"), 60),
+        (String(localized: "2 hours"), 120),
+        (String(localized: "3 hours"), 180),
+        (String(localized: "4 hours"), 240),
+        (String(localized: "8 hours"), 480),
+        (String(localized: "12 hours"), 720),
+        (String(localized: "Daily"), 1440),
     ]
 
     var body: some View {
@@ -206,7 +209,7 @@ struct DesktopSettingsPanel: View {
                             Text("Coverage threshold")
                                 .font(.system(size: 14))
                             Spacer()
-                            Text("\(Int(autoPauseThreshold * 100))%")
+                            Text(OverlayNumberFormat.percent(Int(autoPauseThreshold * 100)))
                                 .font(.system(size: 14, weight: .medium))
                                 .monospacedDigit()
                                 .frame(width: 40, alignment: .trailing)
@@ -245,13 +248,13 @@ struct DesktopSettingsPanel: View {
                                         .font(.system(size: 12))
                                         .foregroundColor(.secondary)
                                         .frame(maxWidth: 160, alignment: .leading)
-                                    Text("\(Int(screen.coverage * 100))%")
+                                    Text(OverlayNumberFormat.percent(Int(screen.coverage * 100)))
                                         .font(.system(size: 12))
                                         .monospacedDigit()
                                         .foregroundColor(.secondary)
                                         .frame(width: 32, alignment: .trailing)
                                     if screen.coverage >= autoPauseThreshold {
-                                        Text(isShared ? "would pause all" : "would pause")
+                                        Text(isShared ? String(localized: "would pause all") : String(localized: "would pause"))
                                             .font(.system(size: 11, weight: .medium))
                                             .foregroundColor(.orange)
                                     } else if isShared && anyWouldPause {
@@ -305,7 +308,7 @@ struct DesktopSettingsPanel: View {
                             .font(.system(size: 12))
                             .lineLimit(1)
                             .frame(maxWidth: 160, alignment: .leading)
-                        Text("\(Int(app.coverage * 100))%")
+                        Text(OverlayNumberFormat.percent(Int(app.coverage * 100)))
                             .font(.system(size: 12))
                             .monospacedDigit()
                             .foregroundColor(.secondary)
@@ -538,7 +541,7 @@ struct DesktopSettingsPanel: View {
                             Text("Blur")
                                 .font(.system(size: 14))
                             Spacer()
-                            Text("\(Int((menuBarBlurAmount * 100).rounded()))%")
+                            Text(OverlayNumberFormat.percent(Int((menuBarBlurAmount * 100).rounded())))
                                 .font(.system(size: 14, weight: .medium))
                                 .monospacedDigit()
                                 .frame(width: 40, alignment: .trailing)
@@ -553,7 +556,7 @@ struct DesktopSettingsPanel: View {
                             Text("Tint strength")
                                 .font(.system(size: 14))
                             Spacer()
-                            Text("\(Int((menuBarBlurStrength * 100).rounded()))%")
+                            Text(OverlayNumberFormat.percent(Int((menuBarBlurStrength * 100).rounded())))
                                 .font(.system(size: 14, weight: .medium))
                                 .monospacedDigit()
                                 .frame(width: 40, alignment: .trailing)
@@ -647,7 +650,7 @@ struct DesktopSettingsPanel: View {
         }
     }
 
-    private func extensionStatusText(_ text: String, warning: Bool) -> some View {
+    private func extensionStatusText(_ text: LocalizedStringKey, warning: Bool) -> some View {
         HStack(alignment: .firstTextBaseline, spacing: 6) {
             if warning {
                 Image(systemName: "exclamationmark.triangle.fill")
@@ -662,9 +665,7 @@ struct DesktopSettingsPanel: View {
 
     private func restartWallpaperAgent() {
         Task { @MainActor in
-            isRestartingAgent = true
             await WallpaperExtensionHealth.restartAgentAndReload(reason: "Settings → Wallpaper button")
-            isRestartingAgent = false
         }
     }
 

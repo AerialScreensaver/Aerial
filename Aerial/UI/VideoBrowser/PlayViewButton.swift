@@ -45,8 +45,8 @@ struct PlayViewButton: View {
             .controlSize(.large)
             .foregroundColor(.aerial)
             .help(isIndependentMultiMonitor
-                  ? "Already playing on \(targetScreenName ?? "this display") — Shift-click to play it on another display"
-                  : "This is what's currently playing")
+                  ? String(localized: "Already playing on \(targetScreenName ?? String(localized: "this display")) — Shift-click to play it on another display")
+                  : String(localized: "This is what's currently playing"))
         } else {
             let empty = isViewEmpty
             Button(action: { handleClick(playing: false) }) {
@@ -57,10 +57,10 @@ struct PlayViewButton: View {
             .tint(.aerial)
             .disabled(empty)
             .help(empty
-                  ? "No videos to play in this view"
+                  ? String(localized: "No videos to play in this view")
                   : (isIndependentMultiMonitor
-                     ? "Play this on \(targetScreenName ?? "this display") — Shift-click to choose a display"
-                     : "Set the wallpaper to play this"))
+                     ? String(localized: "Play this on \(targetScreenName ?? String(localized: "this display")) — Shift-click to choose a display")
+                     : String(localized: "Set the wallpaper to play this")))
         }
     }
 

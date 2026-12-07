@@ -25,12 +25,21 @@ final class WallpaperControlListener: @unchecked Sendable {
 
     private let lock = NSLock()
     private var lastApplied: WallpaperControlState
-    /// Set when the host reports a full wake (`hostDidWake`) while the
-    /// Companion's `systemAsleep` flag is still up — masks the flag so a
-    /// late (or missing: Companion killed mid-sleep) didWake write can't
-    /// hold the wallpaper paused. Cleared by the next systemAsleep
-    /// change from the Companion. Guarded by `lock`.
-    private var hostWokeSinceSleepSignal = false
+    /// The Companion's `systemAsleep` flag, masked by a host full wake
+    /// (`hostDidWake`) so a late (or missing: Companion killed mid-sleep)
+    /// didWake write can't hold the wallpaper paused. Updated in the SAME
+    /// `lock` section that adopts a control state, so the mask and
+    /// `lastApplied` never disagree. Guarded by `lock`.
+    private var sleepState: SystemSleepPauseState
+    /// Orders every "read the Companion pause state, push it to the
+    /// renderers" pair: the control deltas (Darwin notification thread),
+    /// the host wake (XPC thread) and a fresh renderer's seed (handler
+    /// queue). Without it a wake landing between a reconcile's adoption
+    /// and its push ended paused on `.systemSleep` with nobody left to
+    /// lift it, and a seed could enqueue a stale set behind a delta. Held
+    /// only around renderer calls, which all hop to the renderer's queue
+    /// (never blocks). Order: `pausePushLock` → `lock`, never the reverse.
+    private let pausePushLock = NSLock()
 
     private init() {
         // Read whatever Companion wrote during a prior session. Counts
@@ -40,6 +49,7 @@ final class WallpaperControlListener: @unchecked Sendable {
             from: WallpaperControlState.fileURL
         ) ?? WallpaperControlState()
         self.lastApplied = initial
+        self.sleepState = SystemSleepPauseState(companionAsleep: initial.systemAsleep)
 
         registerDarwinObserver()
         debugLog("[WallpaperControl] init — baseline version=\(initial.version), speed=\(initial.speed)")
@@ -106,15 +116,24 @@ final class WallpaperControlListener: @unchecked Sendable {
     /// seed the renderer's FORCE `.systemSleep` reason from this (💤).
     var currentSystemAsleep: Bool {
         lock.lock(); defer { lock.unlock() }
-        return lastApplied.systemAsleep && !hostWokeSinceSleepSignal
+        return sleepState.isAsleep
+    }
+
+    /// Run a "read the pause state, push it to a renderer" pair in order
+    /// with the control deltas and the host wake (see `pausePushLock`).
+    /// For a fresh renderer's seed.
+    func withPausePushOrdering<T>(_ body: () -> T) -> T {
+        pausePushLock.lock(); defer { pausePushLock.unlock() }
+        return body()
     }
 
     /// The host reported a full wake (`hostDidWake`). Lift the sleep
     /// pause now instead of waiting for the Companion's didWake write.
     func noteHostDidWake() {
+        pausePushLock.lock(); defer { pausePushLock.unlock() }
         let wasAsleep: Bool = lock.withLock {
-            let was = lastApplied.systemAsleep && !hostWokeSinceSleepSignal
-            hostWokeSinceSleepSignal = true
+            let was = sleepState.isAsleep
+            sleepState.noteHostDidWake()
             return was
         }
         guard wasAsleep else { return }
@@ -128,6 +147,32 @@ final class WallpaperControlListener: @unchecked Sendable {
     var lastAppliedVersion: Int {
         lock.lock(); defer { lock.unlock() }
         return lastApplied.version
+    }
+
+    /// Whether motion smoothing for videos under 240 FPS is switched on
+    /// (Settings › Advanced). Any thread.
+    var currentMotionSmoothing: Bool {
+        lock.lock(); defer { lock.unlock() }
+        return lastApplied.motionSmoothingEnabled
+    }
+
+    /// How a Slowdown landing is shaped, from the method chosen in
+    /// Settings; everything else is `SlowdownCrossfade.Tuning`'s own.
+    var currentSmoothingTuning: SlowdownCrossfade.Tuning {
+        lock.lock(); defer { lock.unlock() }
+        return SlowdownCrossfade.Tuning(method: lastApplied.motionSmoothingMethodValue)
+    }
+
+    /// "Slow down at transitions". Any thread.
+    var currentSlowdownAtTransitions: Bool {
+        lock.lock(); defer { lock.unlock() }
+        return lastApplied.slowdownAtTransitionsEnabled
+    }
+
+    /// "Keep full-quality smoothing on battery". Any thread.
+    var currentSmoothingOnBattery: Bool {
+        lock.lock(); defer { lock.unlock() }
+        return lastApplied.motionSmoothingOnBatteryEnabled
     }
 
     /// Transition config Companion wants. Cold-start acquires seed
@@ -241,6 +286,9 @@ final class WallpaperControlListener: @unchecked Sendable {
         let previous: WallpaperControlState = lock.withLock {
             let prev = lastApplied
             if fresh.version != prev.version {
+                // Same section as the adoption: a Companion sleep CHANGE
+                // drops the host-wake mask, on the lineage-reset path too.
+                sleepState.update(companionAsleep: fresh.systemAsleep)
                 lastApplied = fresh
             }
             return prev
@@ -281,9 +329,8 @@ final class WallpaperControlListener: @unchecked Sendable {
     /// legit write. Counters/generations are deliberately NOT replayed.
     private func resyncAbsoluteState() {
         wakeContentsSwapPresenters()
-        let (state, systemAsleep) = lock.withLock {
-            (lastApplied, lastApplied.systemAsleep && !hostWokeSinceSleepSignal)
-        }
+        pausePushLock.lock(); defer { pausePushLock.unlock() }
+        let (state, systemAsleep) = lock.withLock { (lastApplied, sleepState.isAsleep) }
         let config = TransitionConfig(
             style: state.transitionStyleValue,
             duration: state.transitionDuration
@@ -326,6 +373,17 @@ final class WallpaperControlListener: @unchecked Sendable {
             forEachRenderer { $0.renderer.setTransitionConfig(config) }
         }
 
+        // 1a-ter. Motion smoothing switched, or its method changed: each
+        //         renderer lets go of what it had got ready for the old
+        //         choice; the next pause reads the new one.
+        if next.motionSmoothingEnabled != prev.motionSmoothingEnabled
+            || next.motionSmoothingMethodValue != prev.motionSmoothingMethodValue
+            || next.motionSmoothingOnBatteryEnabled != prev.motionSmoothingOnBatteryEnabled
+            || next.slowdownAtTransitionsEnabled != prev.slowdownAtTransitionsEnabled {
+            debugLog("[WallpaperControl] motion smoothing \(prev.motionSmoothingEnabled ? prev.motionSmoothingMethodValue.rawValue : "off") → \(next.motionSmoothingEnabled ? next.motionSmoothingMethodValue.rawValue : "off")\(next.motionSmoothingOnBatteryEnabled ? ", full quality on battery" : "")\(next.slowdownAtTransitionsEnabled ? ", slower at transitions" : "")")
+            forEachRenderer { $0.renderer.motionSmoothingSettingsDidChange() }
+        }
+
         // 1b. Global pause flags. Each source lands as its OWN reason on
         //     every renderer; the reason set inside the renderer IS the
         //     arbitration — a battery clear can't un-pause a user pause,
@@ -338,6 +396,7 @@ final class WallpaperControlListener: @unchecked Sendable {
         //         (a saver-only session must never inherit a stale pause
         //         — the 2026-09-17 frozen-first-start report); on a flip,
         //         drop or re-land both reasons everywhere.
+        pausePushLock.lock()
         if next.desktopWallpaperActive != prev.desktopWallpaperActive {
             debugLog("[WallpaperControl] desktop wallpaper active \(prev.desktopWallpaperActive) → \(next.desktopWallpaperActive)\(next.desktopWallpaperActive ? "" : " — user/coverage pause flags ignored")")
             forEachRenderer { shared in
@@ -383,15 +442,22 @@ final class WallpaperControlListener: @unchecked Sendable {
             }
         }
         if next.systemAsleep != prev.systemAsleep {
-            // A fresh Companion signal supersedes any hostDidWake mask.
-            lock.withLock { hostWokeSinceSleepSignal = false }
-            debugLog("💤 [WallpaperControl] system sleep pause \(prev.systemAsleep) → \(next.systemAsleep)")
+            // Push what holds NOW, not this delta's value: the mask was
+            // dropped when the state was adopted, and a hostDidWake that
+            // landed since then has already lifted the pause — re-pausing
+            // from `next` here is what stranded the wallpaper.
+            let asleep = lock.withLock { sleepState.isAsleep }
+            debugLog("💤 [WallpaperControl] system sleep pause \(prev.systemAsleep) → \(next.systemAsleep)\(asleep == next.systemAsleep ? "" : " (host already woke — staying resumed)")")
             forEachRenderer { shared in
-                next.systemAsleep
+                asleep
                     ? shared.renderer.pause(reason: .systemSleep)
                     : shared.renderer.resume(reason: .systemSleep)
             }
+            // Awake again without a host wake having said so first: the
+            // time slice may have changed during the sleep.
+            if !asleep { handlerQueue.async { checkSliceClock(reason: "system wake") } }
         }
+        pausePushLock.unlock()
 
         // 1b-bis. Audio enable/volume — converge every renderer through
         //     the owner policy (exactly one renderer sounds).
@@ -482,7 +548,12 @@ final class WallpaperControlListener: @unchecked Sendable {
             VideoList.instance.refreshCatalogFromDisk(reason: "playlist-changed")
             // Drop cached playlist state so the next getNextVideo
             // re-reads playlists.json from disk.
-            ExtensionVideoLoader.shared.resetPlaylistCache()
+            // The reset reloads the playlists for EVERY scope, and makes
+            // each one's next pop a "first" pop that resumes the saved
+            // entry: for a renderer still playing, that replayed a scene.
+            // Every live renderer is marked, under the reset's own lock, to
+            // go on from the video it was last handed.
+            ExtensionVideoLoader.shared.resetPlaylistCache(continuing: Self.playlistScopes(of: sharedHandlerState.allRenderers()))
             // Windows showing the no-video fallback: Companion bumps the
             // playlist after every finished download, so this is the
             // moment a fresh install's first video becomes playable.
@@ -549,7 +620,13 @@ final class WallpaperControlListener: @unchecked Sendable {
                     let scope: String? = shared.rendererKey == broadcastRendererKey ? nil : shared.rendererKey
                     // The jump supersedes any queued engine switch.
                     sharedHandlerState.clearPendingSwitch(key: shared.rendererKey)
-                    ExtensionVideoLoader.shared.seekPlaylist(to: targetIndex, screenUUID: scope)
+                    // The seek reloads the playlists for every scope. The
+                    // other renderers keep their videos: their next pop
+                    // goes on from there instead of resuming a saved entry
+                    // (a scope waiting for its own jump or cut is left alone).
+                    let others = sharedHandlerState.allRenderers().filter { $0.rendererKey != shared.rendererKey }
+                    ExtensionVideoLoader.shared.seekPlaylist(to: targetIndex, screenUUID: scope,
+                                                             continuing: Self.playlistScopes(of: others))
                     // The user picked this entry: a benched live feed is
                     // tried anyway instead of being skipped like in rotation.
                     allowBenchedFeedOnNextSelection(screenUUID: scope)
@@ -566,9 +643,11 @@ final class WallpaperControlListener: @unchecked Sendable {
                     let covered = next.desktopWallpaperActive && (shared.rendererKey == broadcastRendererKey
                         ? next.screens.values.contains { $0.autoPaused }
                         : nextS.autoPaused)
-                    covered
-                        ? shared.renderer.pause(reason: .coverage)
-                        : shared.renderer.resume(reason: .coverage)
+                    self.pausePushLock.withLock {
+                        covered
+                            ? shared.renderer.pause(reason: .coverage)
+                            : shared.renderer.resume(reason: .coverage)
+                    }
                 }
             }
             if nextS.playlistGeneration != prevS.playlistGeneration {
@@ -581,8 +660,13 @@ final class WallpaperControlListener: @unchecked Sendable {
                 applyToScreen(uuid: uuid) { shared in
                     guard playlistHandledRendererKeys.insert(shared.rendererKey).inserted else { return }
                     let scope: String? = shared.rendererKey == broadcastRendererKey ? nil : shared.rendererKey
-                    // A queued engine switch belongs to the OLD playlist.
-                    sharedHandlerState.clearPendingSwitch(key: shared.rendererKey)
+                    // A queued engine switch (a stashed live entry) belongs
+                    // to the OLD playlist — unless the new one still lists
+                    // it and the video on screen stays (decided below).
+                    let stashedLive: String? = {
+                        if case .live(_, let videoId, _, _)? = sharedHandlerState.pendingSwitch(key: shared.rendererKey) { return videoId }
+                        return nil
+                    }()
                     // Push the (possibly changed) cycle mode: repeat-one is
                     // enforced by the renderer, and the setter re-primes the
                     // pre-buffered reader so a mid-video flip applies at the
@@ -597,22 +681,40 @@ final class WallpaperControlListener: @unchecked Sendable {
                         // see .removed, and arm a deferred cut that fires
                         // an unwanted swap at the next resume.
                         debugLog("[WallpaperControl] jump already applied this reconcile — skipping playlist verdict (screen=\(uuid.prefix(8)))")
+                        sharedHandlerState.clearPendingSwitch(key: shared.rendererKey)
                         (shared.renderer as? VideoRenderer)?.cancelDeferredJump()
                         return
                     }
                     let currentPath = shared.renderer.currentAssetURL.path
+                    // The video on screen stays: a stashed live entry the
+                    // new playlist still lists stays too (it is the video
+                    // handed out next, like a buffered file). One it no
+                    // longer lists is dropped, and the scope goes on from
+                    // the video on screen instead of from the dropped one.
+                    let keepOrDropStash = {
+                        guard let stashedLive else { return }
+                        if ExtensionVideoLoader.shared.lists(videoId: stashedLive, screenUUID: scope) { return }
+                        sharedHandlerState.clearPendingSwitch(key: shared.rendererKey)
+                        ExtensionVideoLoader.shared.handOutDropped(screenUUID: scope, presentingLocalPath: currentPath)
+                        debugLog("[WallpaperControl] stashed live entry is no longer in the playlist — dropped (screen=\(uuid.prefix(8)))")
+                    }
                     switch ExtensionVideoLoader.shared.playlistVerdict(forLocalPath: currentPath, screenUUID: scope) {
                     case .survives:
                         debugLog("[WallpaperControl] current video survives new playlist — not cutting (screen=\(uuid.prefix(8)))")
                         // A cut deferred by an earlier (paused) reconcile is
                         // moot now — drop it so resume doesn't jump.
                         (shared.renderer as? VideoRenderer)?.cancelDeferredJump()
+                        // Its next pop goes on from here, not back to the
+                        // saved entry.
+                        ExtensionVideoLoader.shared.continueAfterReload(screenUUID: scope)
+                        keepOrDropStash()
                     case .unavailable:
                         // Empty or unloadable playlist — no evidence the
                         // current video was removed, so keep it. Cutting
                         // here is what turned a transient empty regeneration
                         // into a visible swap on paused wallpapers.
                         debugLog("[WallpaperControl] playlist empty/unloadable — keeping current video (screen=\(uuid.prefix(8)))")
+                        keepOrDropStash()
                     case .removed:
                         // jumpNow(), not advanceNow(): the pre-buffered next
                         // was popped from the OLD playlist before this bump —
@@ -620,6 +722,10 @@ final class WallpaperControlListener: @unchecked Sendable {
                         // one (post-reset it resumes at the new playlist's
                         // current entry). advanceNow() would swap the stale
                         // pick and play one more old video.
+                        // The cut waits for its own pop, by this scope's
+                        // record: another display's pop cannot take it.
+                        sharedHandlerState.clearPendingSwitch(key: shared.rendererKey)
+                        ExtensionVideoLoader.shared.cancelContinueAfterReload(screenUUID: scope)
                         if let renderer = shared.renderer as? VideoRenderer {
                             // Paused screens must not visibly change — defer
                             // the cut to the next resume.
@@ -722,6 +828,11 @@ final class WallpaperControlListener: @unchecked Sendable {
     /// In shared (cloned/spanned) mode there's only one broadcast
     /// SharedRenderer (keyed by `broadcastRendererKey`); per-screen
     /// commands collapse to "act on the single broadcast renderer."
+    /// The playlist scope of each renderer (nil = the shared playlist).
+    private static func playlistScopes(of renderers: [SharedRenderer]) -> [String?] {
+        renderers.map { $0.rendererKey == broadcastRendererKey ? nil : $0.rendererKey }
+    }
+
     private func applyToScreen(uuid: String, _ body: (SharedRenderer) -> Void) {
         for shared in sharedHandlerState.allRenderers() {
             if shared.rendererKey == broadcastRendererKey || shared.rendererKey == uuid {

@@ -19,7 +19,7 @@ struct CommonOverlaySettingsView: View {
                 Button {
                     instance.fontName = "system"
                 } label: {
-                    fontMenuLabel("System", isSelected: instance.fontName == "system")
+                    fontMenuLabel(String(localized: "System"), isSelected: instance.fontName == "system")
                 }
 
                 Divider()
@@ -75,7 +75,7 @@ struct CommonOverlaySettingsView: View {
 
             // Opacity
             VStack(alignment: .leading, spacing: 4) {
-                Text("Opacity: \(Int(instance.opacity * 100))%")
+                Text("Opacity: \(OverlayNumberFormat.percent(Int(instance.opacity * 100)))")
                     .font(.caption)
                     .foregroundStyle(.secondary)
                 Slider(value: $instance.opacity, in: 0...1, step: 0.01)
@@ -107,7 +107,7 @@ struct CommonOverlaySettingsView: View {
 
     /// User-facing name for the current selection; maps the special "system" value.
     private var selectedFontDisplayName: String {
-        instance.fontName == "system" ? "System" : instance.fontName
+        instance.fontName == "system" ? String(localized: "System") : instance.fontName
     }
 
     /// Menu row label with a leading checkmark when it's the active selection.

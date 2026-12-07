@@ -31,11 +31,14 @@ private struct DateOverlayContent: View {
     private func formatDate() -> String {
         let format = instance.typeSettings["format"]?.asString ?? "textual"
         let withYear = instance.typeSettings["withYear"]?.asBool ?? false
-        var locale = Locale(identifier: (Locale.preferredLanguages.first ?? "en"))
-        if !PrefsAdvanced.ciOverrideLanguage.isEmpty {
-            locale = Locale(identifier: PrefsAdvanced.ciOverrideLanguage)
+        let locale = overlayDisplayLocale()
+        let dateFormatter: DateFormatter = OverlayFormatters.shared("dateOverlay|\(format)|\(withYear)|\(locale.identifier)") {
+            Self.makeFormatter(format: format, withYear: withYear, locale: locale)
         }
+        return dateFormatter.string(from: Date())
+    }
 
+    private static func makeFormatter(format: String, withYear: Bool, locale: Locale) -> DateFormatter {
         let dateFormatter = DateFormatter()
         dateFormatter.locale = locale
 
@@ -59,7 +62,7 @@ private struct DateOverlayContent: View {
             )
         }
 
-        return dateFormatter.string(from: Date())
+        return dateFormatter
     }
 }
 

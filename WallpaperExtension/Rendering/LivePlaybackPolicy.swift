@@ -66,16 +66,50 @@ enum NextVideoRequest: Equatable {
     /// Re-pick of the buffered next video mid-clip (reader recreated,
     /// repeat-one flipped, time-slice rule changed).
     case reprime
-    /// The user asked to move on (advance / jump).
+    /// The user asked to move on (advance).
     case explicit
+    /// A jump's own pop (a jump from the popover or Library, or a playlist
+    /// cut being carried out): the only pop that may use the scope's
+    /// waiting jump entry or end its waiting cut.
+    case jump
 
     /// Whether a live entry stashed for "the loop boundary" may switch
     /// engines on this request.
     var allowsPendingEngineSwitch: Bool {
         switch self {
-        case .passStart, .explicit: return true
+        case .passStart, .explicit, .jump: return true
         case .initial, .reprime: return false
         }
+    }
+}
+
+extension NextVideoRequest {
+    /// Whether this pop is a jump's (or cut's) own.
+    var isJumpPop: Bool { self == .jump }
+}
+
+/// What the file engine's provider does with a stashed live entry when it
+/// is asked for the next video. Pure, unit tested.
+enum PendingSwitchRule {
+    enum Decision: Equatable {
+        /// Nothing stashed: pop the playlist.
+        case pop
+        /// A jump or cut is waiting for exactly this pop: the stash is from
+        /// before it. Drop it and pop; the pop re-yields the right entry.
+        /// Answering with the stash instead would swallow the pop the jump
+        /// or cut waits for, and the same entry would come back for ever.
+        case dropStashAndPop
+        /// The loop boundary or an explicit advance: the stashed live
+        /// entry takes the slot now.
+        case switchEngine
+        /// A mid-clip re-pick: the entry stays stashed, the clip loops.
+        case keepLooping
+    }
+
+    static func decide(request: NextVideoRequest, hasPending: Bool, scopeAwaitsJumpOrCut: Bool) -> Decision {
+        guard hasPending else { return .pop }
+        if request.isJumpPop, scopeAwaitsJumpOrCut { return .dropStashAndPop }
+        return request.allowsPendingEngineSwitch ? .switchEngine : .keepLooping
     }
 }
 

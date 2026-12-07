@@ -51,8 +51,8 @@ struct InstallThankYouView: View {
 
             VStack(alignment: .leading, spacing: 6) {
                 Text(installedSources.count == 1
-                     ? "Do you want to set this expansion to play now?"
-                     : "Do you want to set these expansions to play now?")
+                     ? String(localized: "Do you want to set this expansion to play now?")
+                     : String(localized: "Do you want to set these expansions to play now?"))
                     .font(.callout)
                 Text("You can always choose what plays yourself by using the selection tools in the main popover.")
                     .font(.caption)

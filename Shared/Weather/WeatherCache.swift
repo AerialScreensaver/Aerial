@@ -64,6 +64,20 @@ enum WeatherCache {
         }
     }
 
+    /// Mark every cached entry stale (its data file is overwritten by the
+    /// next fetch). For a language change: cached conditions carry their
+    /// description text in the language they were fetched in.
+    static func invalidateAll() {
+        var index = loadIndex()
+        for key in index.entries.keys {
+            // Keep the file ids (the next store reuses the files), drop
+            // the timestamps: an entry without one is never fresh.
+            index.entries[key]?.weatherFetchedAt = nil
+            index.entries[key]?.forecastFetchedAt = nil
+        }
+        saveIndex(index)
+    }
+
     // MARK: - Weather Data I/O
 
     static func loadWeather(fileId: String) -> OWeather? {

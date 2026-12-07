@@ -89,14 +89,14 @@ struct Aerial4WallpaperPanel: View {
                     paused.toggle()
                     WallpaperControl.shared.setPaused(paused)
                 } label: {
-                    Label(paused ? "Resume" : "Pause",
+                    Label(paused ? String(localized: "Resume") : String(localized: "Pause"),
                           systemImage: paused ? "play.fill" : "pause.fill")
                         .frame(minWidth: 80)
                 }
                 .controlSize(.large)
                 .keyboardShortcut(" ", modifiers: [])
 
-                Text(paused ? "Wallpaper is paused" : "Wallpaper is playing")
+                Text(paused ? String(localized: "Wallpaper is paused") : String(localized: "Wallpaper is playing"))
                     .font(.system(size: 12))
                     .foregroundColor(.secondary)
             }
@@ -119,7 +119,7 @@ struct Aerial4WallpaperPanel: View {
                         WallpaperControl.shared.setSpeed(newValue)
                     }
                     .frame(maxWidth: 360)
-                Text(String(format: "%.2f×", speed))
+                Text("\(OverlayNumberFormat.decimal(Double(speed), places: 2))×")
                     .font(.system(.body, design: .monospaced))
                     .foregroundColor(.secondary)
                     .frame(width: 56, alignment: .trailing)
@@ -163,7 +163,7 @@ struct Aerial4WallpaperPanel: View {
             }
 
             // "All screens" row.
-            controlRow(name: "All screens", subtitle: "All connected displays", screenUUID: nil)
+            controlRow(name: String(localized: "All screens"), subtitle: String(localized: "All connected displays"), screenUUID: nil)
 
             // Per-display rows.
             ForEach(displays) { d in

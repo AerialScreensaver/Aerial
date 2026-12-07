@@ -56,12 +56,34 @@ private struct ClockOverlayContent: View {
     private func formatClock() -> String {
         let showSeconds = instance.typeSettings["showSeconds"]?.asBool ?? true
         let format = instance.typeSettings["clockFormat"]?.asString ?? "default"
+        let hideAmPm = instance.typeSettings["hideAmPm"]?.asBool ?? false
 
-        let dateFormatter = DateFormatter()
-        var locale = Locale(identifier: (Locale.preferredLanguages.first ?? "en"))
-        if !PrefsAdvanced.ciOverrideLanguage.isEmpty {
-            locale = Locale(identifier: PrefsAdvanced.ciOverrideLanguage)
+        return ClockOverlayText.string(date: Date(), format: format, showSeconds: showSeconds,
+                                       hideAmPm: hideAmPm, locale: overlayDisplayLocale())
+    }
+}
+
+/// The clock overlay's text. Pure, unit tested.
+enum ClockOverlayText {
+    static func string(date: Date, format: String, showSeconds: Bool, hideAmPm: Bool,
+                       locale: Locale, timeZone: TimeZone? = nil) -> String {
+        // One formatter per configuration, shared between redraws.
+        let key = "clock|\(format)|\(showSeconds)|\(hideAmPm)|\(locale.identifier)|\(timeZone?.identifier ?? "auto")"
+        let dateFormatter: DateFormatter = OverlayFormatters.shared(key) {
+            makeFormatter(format: format, showSeconds: showSeconds, hideAmPm: hideAmPm,
+                          locale: locale, timeZone: timeZone)
         }
+        let text = dateFormatter.string(from: date)
+        // With the marker emptied, its separating space is left behind
+        // ("5:33 ", or leading where the marker comes first), which shifts
+        // a corner-aligned clock.
+        return hideAmPm ? text.trimmingCharacters(in: .whitespaces) : text
+    }
+
+    private static func makeFormatter(format: String, showSeconds: Bool, hideAmPm: Bool,
+                                      locale: Locale, timeZone: TimeZone?) -> DateFormatter {
+        let dateFormatter = DateFormatter()
+        if let timeZone { dateFormatter.timeZone = timeZone }
 
         switch format {
         case "24hours":
@@ -86,13 +108,11 @@ private struct ClockOverlayContent: View {
             )
         }
 
-        let hideAmPm = instance.typeSettings["hideAmPm"]?.asBool ?? false
         if hideAmPm {
             dateFormatter.amSymbol = ""
             dateFormatter.pmSymbol = ""
         }
-
-        return dateFormatter.string(from: Date())
+        return dateFormatter
     }
 }
 

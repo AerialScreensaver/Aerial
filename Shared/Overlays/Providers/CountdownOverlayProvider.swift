@@ -73,24 +73,23 @@ private struct CountdownOverlayContent: View {
     }
 
     private func formatCountdown(from: Date, to: Date, showSeconds: Bool) -> String {
-        var locale = Locale(identifier: (Locale.preferredLanguages.first ?? "en"))
-        if !PrefsAdvanced.ciOverrideLanguage.isEmpty {
-            locale = Locale(identifier: PrefsAdvanced.ciOverrideLanguage)
-        }
+        let locale = overlayDisplayLocale()
+        let formatter: DateComponentsFormatter = OverlayFormatters.shared("countdown|\(showSeconds)|\(locale.identifier)") {
+            var calendar = Calendar.current
+            calendar.locale = locale
 
-        var calendar = Calendar.current
-        calendar.locale = locale
+            let formatter = DateComponentsFormatter()
+            formatter.calendar = calendar
+            formatter.unitsStyle = .full
 
-        let formatter = DateComponentsFormatter()
-        formatter.calendar = calendar
-        formatter.unitsStyle = .full
-
-        if showSeconds {
-            formatter.allowedUnits = [.day, .hour, .minute, .second]
-            formatter.maximumUnitCount = 4
-        } else {
-            formatter.allowedUnits = [.day, .hour, .minute]
-            formatter.maximumUnitCount = 3
+            if showSeconds {
+                formatter.allowedUnits = [.day, .hour, .minute, .second]
+                formatter.maximumUnitCount = 4
+            } else {
+                formatter.allowedUnits = [.day, .hour, .minute]
+                formatter.maximumUnitCount = 3
+            }
+            return formatter
         }
 
         return formatter.string(from: from, to: to) ?? ""

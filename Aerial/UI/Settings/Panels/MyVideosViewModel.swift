@@ -21,13 +21,13 @@ enum LocalVideoStatus: Equatable {
     var description: String {
         switch self {
         case .valid:
-            return "Ready to play"
+            return String(localized: "Ready to play")
         case .tooSmall:
-            return "File too small (< 500KB)"
+            return String(localized: "File too small (< 500KB)")
         case .unsupportedFormat:
-            return "Unsupported format"
+            return String(localized: "Unsupported format")
         case .needsConversion:
-            return "Needs conversion to MP4"
+            return String(localized: "Needs conversion to MP4")
         }
     }
 
@@ -60,6 +60,7 @@ struct LocalVideoInfo: Identifiable, Equatable {
         let formatter = ByteCountFormatter()
         formatter.allowedUnits = [.useKB, .useMB, .useGB]
         formatter.countStyle = .file
+        formatter.allowsNonnumericFormatting = false   // "0 KB", not "Zero KB"
         return formatter.string(fromByteCount: fileSize)
     }
 
@@ -143,7 +144,7 @@ class MyVideosViewModel: ObservableObject {
         guard !urls.isEmpty else { return }
 
         isImporting = true
-        importProgress = "Importing \(urls.count) file(s)..."
+        importProgress = String(localized: "Importing \(urls.count) file(s)...")
 
         Task {
             var importedCount = 0
@@ -156,7 +157,7 @@ class MyVideosViewModel: ObservableObject {
                     // AVFoundation can't read these containers — remux
                     // to .mp4 on the way in (lossless when the codec is
                     // H.264/HEVC; anything else is rejected).
-                    importProgress = "Converting \(filename)..."
+                    importProgress = String(localized: "Converting \(filename)...")
                     let mp4Name = url.deletingPathExtension().lastPathComponent + ".mp4"
                     let destination = uniqueDestination(
                         for: URL(fileURLWithPath: folderPath).appendingPathComponent(mp4Name)
@@ -178,7 +179,7 @@ class MyVideosViewModel: ObservableObject {
                         errorLog("Failed to import \(filename): \(error.localizedDescription)")
                     }
                 }
-                importProgress = "Imported \(importedCount) of \(urls.count)..."
+                importProgress = String(localized: "Imported \(importedCount) of \(urls.count)...")
             }
 
             // Refresh the source list so Aerial picks up new videos
@@ -197,7 +198,7 @@ class MyVideosViewModel: ObservableObject {
     func convertVideo(_ video: LocalVideoInfo) {
         guard video.status == .needsConversion else { return }
         isImporting = true
-        importProgress = "Converting \(video.filename)..."
+        importProgress = String(localized: "Converting \(video.filename)...")
 
         Task {
             let source = URL(fileURLWithPath: video.path)
@@ -528,7 +529,7 @@ class MyVideosViewModel: ObservableObject {
     /// the main actor.
     private func remuxToMP4(source: URL, destination: URL) async throws {
         guard let ffmpeg = LiveFeedsTooling.shared.ffmpegPath else {
-            throw ConversionError(message: "ffmpeg not found — install it with `\(LiveFeedsTooling.installCommand("ffmpeg"))`")
+            throw ConversionError(message: String(localized: "ffmpeg not found — install it with `\(LiveFeedsTooling.installCommand("ffmpeg"))`"))
         }
         let ffprobe = LiveFeedsTooling.shared.ffprobePath
 
@@ -538,7 +539,7 @@ class MyVideosViewModel: ObservableObject {
             // succeeds or fails on its own).
             if let ffprobe, let codec = Self.probeVideoCodec(source, ffprobe: ffprobe),
                !["h264", "hevc"].contains(codec) {
-                return ConversionError(message: "video codec '\(codec)' can't play on macOS — needs H.264 or HEVC")
+                return ConversionError(message: String(localized: "video codec '\(codec)' can't play on macOS — needs H.264 or HEVC"))
             }
 
             let process = Process()
@@ -556,12 +557,12 @@ class MyVideosViewModel: ObservableObject {
                 try process.run()
                 process.waitUntilExit()
             } catch {
-                return ConversionError(message: "couldn't run ffmpeg: \(error.localizedDescription)")
+                return ConversionError(message: String(localized: "couldn't run ffmpeg: \(error.localizedDescription)"))
             }
             guard process.terminationStatus == 0,
                   FileManager.default.fileExists(atPath: destination.path) else {
                 try? FileManager.default.removeItem(at: destination)
-                return ConversionError(message: "conversion failed — the streams may not be MP4-compatible")
+                return ConversionError(message: String(localized: "conversion failed — the streams may not be MP4-compatible"))
             }
             return nil
         }.value

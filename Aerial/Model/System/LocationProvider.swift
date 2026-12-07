@@ -15,6 +15,8 @@ class LocationProvider: NSObject {
 
     private let locationManager = CLLocationManager()
     private var refreshTimer: Timer?
+    /// Last coordinates the extension was told about (see didUpdateLocations).
+    private var lastSignalledCoordinate: (Double, Double)?
     private var isRunning = false
 
     private override init() {
@@ -168,8 +170,13 @@ class LocationProvider: NSObject {
             return
         }
 
+        let changed = PrefsTime.cachedNightShiftSunrise != sunrise.timeIntervalSinceReferenceDate
+            || PrefsTime.cachedNightShiftSunset != sunset.timeIntervalSinceReferenceDate
         PrefsTime.cachedNightShiftSunrise = sunrise.timeIntervalSinceReferenceDate
         PrefsTime.cachedNightShiftSunset = sunset.timeIntervalSinceReferenceDate
+        // The extension loads settings once: without a signal it keeps the
+        // previous times until some other setting changes.
+        if changed { TimeAdaptationCoordinator.shared.settingsDidChange(reason: "night-shift-updated") }
         debugLog("LocationProvider: cached NightShift times (sunrise=\(sunrise), sunset=\(sunset))")
     }
 }
@@ -182,8 +189,21 @@ extension LocationProvider: CLLocationManagerDelegate {
         guard let location = locations.last else { return }
         let lat = location.coordinate.latitude
         let lon = location.coordinate.longitude
+        // What the extension last heard about: the cached pair at first,
+        // then every position we signalled. Hourly fixes jitter by metres,
+        // so only a real move (0.05° ≈ 5 km, well under a minute of
+        // sunrise) re-evaluates the slice rule over there. First run is the
+        // case that matters: the fix lands after setup, from (0, 0).
+        let reference = lastSignalledCoordinate ?? (PrefsTime.cachedLatitude, PrefsTime.cachedLongitude)
+        let moved = abs(reference.0 - lat) > 0.05 || abs(reference.1 - lon) > 0.05
         PrefsTime.cachedLatitude = lat
         PrefsTime.cachedLongitude = lon
+        if moved {
+            lastSignalledCoordinate = (lat, lon)
+            TimeAdaptationCoordinator.shared.settingsDidChange(reason: "location-updated")
+        } else if lastSignalledCoordinate == nil {
+            lastSignalledCoordinate = reference
+        }
         debugLog("LocationProvider: cached coordinates (\(lat), \(lon))")
     }
 

@@ -287,6 +287,41 @@ final class WallpaperControl: @unchecked Sendable {
         }
     }
 
+    /// "Smooth motion for videos under 240 FPS" and its two options, as
+    /// last published. Settings UI seeds its controls from these.
+    var currentMotionSmoothing: Bool {
+        controlQueue.sync { state.motionSmoothingEnabled }
+    }
+
+    var currentMotionSmoothingMethod: MotionSmoothingMethod {
+        controlQueue.sync { state.motionSmoothingMethodValue }
+    }
+
+    var currentMotionSmoothingOnBattery: Bool {
+        controlQueue.sync { state.motionSmoothingOnBatteryEnabled }
+    }
+
+    var currentSlowdownAtTransitions: Bool {
+        controlQueue.sync { state.slowdownAtTransitionsEnabled }
+    }
+
+    /// Set motion smoothing for videos under 240 FPS. Applied live by the
+    /// extension: at once while a video plays, and from the next pause
+    /// and the next change of video.
+    func setMotionSmoothing(enabled: Bool, method: MotionSmoothingMethod, onBattery: Bool, atTransitions: Bool) {
+        mutate("setMotionSmoothing(\(enabled), \(method.rawValue), battery \(onBattery), transitions \(atTransitions))") { state in
+            guard enabled != state.motionSmoothingEnabled
+                || method != state.motionSmoothingMethodValue
+                || onBattery != state.motionSmoothingOnBatteryEnabled
+                || atTransitions != state.slowdownAtTransitionsEnabled else { return false }
+            state.motionSmoothing = enabled
+            state.motionSmoothingMethod = method.rawValue
+            state.motionSmoothingOnBattery = onBattery
+            state.slowdownAtTransitions = atTransitions
+            return true
+        }
+    }
+
     /// Set the "Menu bar background" style. Applied live by the
     /// extension to desktop windows only.
     func setMenuBarBackground(_ style: MenuBarBackgroundStyle) {
@@ -351,7 +386,8 @@ final class WallpaperControl: @unchecked Sendable {
     /// after every wallpaper-store write of ours.
     func refreshDesktopWallpaperActivation(reason: String) {
         DispatchQueue.global(qos: .utility).async { [self] in
-            let active = Self.isAerialSystemWallpaper() == true
+            // On the Spaces that exist, not the store-wide default.
+            let active = Self.isAerialDesktopOnLiveSpace()
             mutate("desktopWallpaperActive(\(active), \(reason))") { state in
                 guard active != state.desktopWallpaperActive else { return false }
                 debugLog("🖼 desktop wallpaper active: \(state.desktopWallpaperActive) → \(active) (\(reason))")
@@ -660,6 +696,20 @@ final class WallpaperControl: @unchecked Sendable {
         }
     }
 
+    /// The language override changed. The extension's settings cache is
+    /// load-once, so without this it keeps showing location text and
+    /// weather in the old language until some other setting changes or it
+    /// restarts. One update bumps both counters: the extension handles the
+    /// settings reload before the overlay rebuild, so the rebuilt overlays
+    /// read the new language. No reconfigure, no window is touched.
+    func descriptionsLanguageDidChange() {
+        mutate("descriptionsLanguageDidChange") { state in
+            state.saverSettingsGeneration &+= 1
+            state.overlayGeneration &+= 1
+            return true
+        }
+    }
+
     /// overlay-config.json was rewritten — tell the extension to
     /// re-read it and rebuild its overlay drivers.
     func overlayConfigDidChange() {
@@ -690,10 +740,117 @@ final class WallpaperControl: @unchecked Sendable {
     /// the wallpaper store records when Aerial4 is the active wallpaper/screensaver.
     static let aerial4BundleID = "com.glouel.Aerial-App.Aerial4WallpaperExtension"
 
-    /// Whether Aerial4 is currently the active *system* wallpaper (desktop slot).
-    /// Returns `false` when another wallpaper is set or the store is unreadable.
+    /// Whether Aerial4 is the STORE-WIDE desktop choice: "chosen at some
+    /// point", not "on screen". PaperSaverKit's `.everywhere` reads only
+    /// `AllSpacesAndDisplays` and `SystemDefault`, and `SystemDefault` stays
+    /// Aerial4 after another app or System Settings sets a wallpaper on the
+    /// Spaces themselves. For "is Aerial a desktop now" use
+    /// `isAerialDesktopOnLiveSpace`. Returns `false` when another wallpaper
+    /// is set or the store is unreadable.
     static func isAerialSystemWallpaper() -> Bool? {
         return PaperSaverKit.PaperSaver().getCurrentWallpaperExtension() == aerial4BundleID
+    }
+
+    // MARK: Aerial as the desktop on the Spaces that exist
+    //
+    // The store-wide answer above said "ours" with no display showing
+    // Aerial (seen in the Magic Window Air fork, 2026-11-27: another
+    // wallpaper app on both live Spaces; a missing-extension check that
+    // believed it restarted WallpaperAgent three times). These look up each
+    // connected display on the Spaces the window server reports instead.
+
+    /// Which Spaces of each display to look up.
+    enum DesktopScope: Sendable {
+        /// The Space in front on each display: what the screen shows now.
+        case currentSpaces
+        /// Every Space the window server reports: where Aerial is the desktop at all.
+        case allSpaces
+    }
+
+    /// The store targets for each connected display on the Spaces `scope`
+    /// names, resolved by PaperSaverKit in the order `AllSpacesAndDisplays`,
+    /// that Space on that display, the Space, the display, `SystemDefault`.
+    /// With "Displays have separate Spaces" off the window server reports
+    /// one entry for every display, so each other connected display is
+    /// looked up on that entry's Spaces too. A display with no Space read
+    /// is looked up by itself. Pure, unit tested.
+    static func desktopTargets(topology: DisplayTopologySnapshot, connectedDisplays: [String],
+                               scope: DesktopScope) -> [StoreTarget] {
+        let connected = Set(connectedDisplays)
+        let shown = topology.displays.filter { connected.contains($0.uuid) }
+        func spaces(of display: DisplaySpaces) -> [String?] {
+            switch scope {
+            case .currentSpaces: return [display.currentSpaceUUID]
+            case .allSpaces: return display.spaces.isEmpty ? [display.currentSpaceUUID] : display.spaces.map(\.uuid)
+            }
+        }
+        var targets: [StoreTarget] = []
+        func add(_ displayUUID: String, _ spaceUUIDs: [String?]) {
+            for space in spaceUUIDs {
+                targets.append(space.map { .spaceOnDisplay(spaceUUID: $0, displayUUID: displayUUID) } ?? .display(uuid: displayUUID))
+            }
+        }
+        for display in shown { add(display.uuid, spaces(of: display)) }
+        if topology.displays.count == 1, let spanning = shown.first {
+            for uuid in connectedDisplays where uuid != spanning.uuid { add(uuid, spaces(of: spanning)) }
+        }
+        return targets
+    }
+
+    /// What deciding whether Aerial is the desktop found, for the decision and for the log.
+    struct DesktopLookup: Equatable, CustomStringConvertible {
+        var isAerial: Bool
+        /// No target to look up, so the store-wide choice answered.
+        var storeWide: Bool
+        var targets: [StoreTarget]
+        var aerialTargets: [StoreTarget]
+
+        var description: String {
+            if storeWide { return "no display read — store-wide default \(isAerial ? "is" : "is not") Aerial" }
+            let names = (isAerial ? aerialTargets : targets).map(Self.name).joined(separator: ", ")
+            return isAerial ? "Aerial on \(names)" : "not Aerial on \(names)"
+        }
+
+        private static func name(_ target: StoreTarget) -> String {
+            switch target {
+            case .spaceOnDisplay(let space, let display): return "Space \(space.prefix(8)) on display \(display.prefix(8))"
+            case .display(let display): return "display \(display.prefix(8))"
+            case .space(let space): return "Space \(space.prefix(8))"
+            case .everywhere: return "everywhere"
+            }
+        }
+    }
+
+    /// Whether any of `targets` resolves to Aerial4's desktop. With none (no
+    /// display read), the store-wide answer stands, so a grey desktop is
+    /// still seen. Pure, unit tested.
+    ///
+    /// Known blind spot, as before: an `AllSpacesAndDisplays` Aerial entry
+    /// with a different picture chosen on every current Space still
+    /// resolves to Aerial (PaperSaverKit reads `AllSpacesAndDisplays` first).
+    static func aerialDesktop(in store: WallpaperStore, targets: [StoreTarget]) -> DesktopLookup {
+        let aerial = ChoiceProvider(rawValue: aerial4BundleID)
+        guard !targets.isEmpty else {
+            let isAerial = store.provider(of: .desktop, in: .everywhere) == aerial
+            return DesktopLookup(isAerial: isAerial, storeWide: true, targets: [], aerialTargets: [])
+        }
+        let aerialTargets = targets.filter { store.provider(of: .desktop, in: $0) == aerial }
+        return DesktopLookup(isAerial: !aerialTargets.isEmpty, storeWide: false, targets: targets, aerialTargets: aerialTargets)
+    }
+
+    /// The targets for the displays connected now.
+    static func desktopTargetsNow(scope: DesktopScope) -> [StoreTarget] {
+        let connected = DisplayTopology.connectedDisplayIDs().compactMap(DisplayUUID.uuid(for:))
+        return desktopTargets(topology: DisplayTopology.snapshot(), connectedDisplays: connected, scope: scope)
+    }
+
+    /// Whether Aerial4 is the desktop on any Space that exists, on any
+    /// connected display. `false` when the store is unreadable. Every Space,
+    /// not only the ones in front, so the answer does not flap as the user
+    /// changes Space.
+    static func isAerialDesktopOnLiveSpace() -> Bool {
+        guard let store = try? PaperSaverKit.PaperSaver().readStore() else { return false }
+        return aerialDesktop(in: store, targets: desktopTargetsNow(scope: .allSpaces)).isAerial
     }
 
     /// Whether Aerial4 is currently the active *system* screensaver (idle slot).
@@ -736,6 +893,11 @@ final class WallpaperControl: @unchecked Sendable {
     @discardableResult
     private static func setAerial(slots: Set<WallpaperSlot>) async -> Bool {
         let label = WallpaperSlot.allCases.filter(slots.contains).map(\.rawValue).joined(separator: "+")
+        // PaperSaverKit restarts WallpaperAgent itself, waits for it and
+        // verifies: the missing-extension check stands down meanwhile (a
+        // kill in the middle makes the write roll back).
+        AgentRestartLedger.shared.beginStoreWrite()
+        defer { AgentRestartLedger.shared.endStoreWrite() }
         do {
             let saver = makePaperSaver()
             let token = Data("aerial".utf8)
@@ -749,6 +911,8 @@ final class WallpaperControl: @unchecked Sendable {
             }
             debugLog("🖼 Aerial4 set as \(label): \(outcome)")
             shared.refreshDesktopWallpaperActivation(reason: "setAerial(\(label))")
+            // That restart is the one an update needs in screen saver only.
+            WallpaperExtensionHealth.noteSelectionRestartedAgent()
             return true
         } catch {
             errorLog("🖼 failed to set Aerial4 as \(label): \(error.localizedDescription)")
@@ -765,6 +929,8 @@ final class WallpaperControl: @unchecked Sendable {
     /// one restart, verified like any other write. Fire-and-forget.
     static func repairLegacyStoreOptionValues() {
         Task {
+            AgentRestartLedger.shared.beginStoreWrite()
+            defer { AgentRestartLedger.shared.endStoreWrite() }
             do {
                 guard let outcome = try await makePaperSaver().repairLegacyOptionValues() else {
                     debugLog("🖼 store option values already correct")

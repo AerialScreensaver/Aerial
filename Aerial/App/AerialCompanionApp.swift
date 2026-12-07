@@ -56,7 +56,9 @@ struct AerialCompanionApp: App {
         // the full modern look. The Aerial-menu "Settings…" item (⌘,)
         // is wired by hand in `AerialCommands`.
         Window("Aerial Settings", id: "aerialSettings") {
-            WindowContentGate {
+            WindowContentGate(onWindow: { window in
+                MainActor.assumeIsolated { WindowFronting.shared.register(window, as: .settings) }
+            }) {
                 SettingsView()
             }
         }

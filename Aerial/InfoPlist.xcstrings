@@ -1,0 +1,93 @@
+{
+  "sourceLanguage" : "en",
+  "strings" : {
+    "Aerial Overlay Drag Data" : {
+
+    },
+    "CFBundleName" : {
+      "comment" : "Bundle name",
+      "extractionState" : "extracted_with_value",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "new",
+            "value" : "Aerial"
+          }
+        }
+      }
+    },
+    "NSAppDataUsageDescription" : {
+      "comment" : "Privacy - Other Application Data Usage Description",
+      "extractionState" : "extracted_with_value",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "new",
+            "value" : "Aerial needs to access macOS screen savers to install and update Aerial"
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Aerial a besoin d'accéder aux économiseurs d'écran de macOS pour installer et mettre à jour Aerial"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Aerial 需要访问 macOS 屏幕保护程序，以安装和更新 Aerial"
+          }
+        }
+      }
+    },
+    "NSAppleEventsUsageDescription" : {
+      "comment" : "Privacy - AppleEvents Sending Usage Description",
+      "extractionState" : "extracted_with_value",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "new",
+            "value" : "Aerial needs to communicate with Music to display now-playing information."
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Aerial a besoin de communiquer avec Musique pour afficher les informations de lecture en cours."
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Aerial 需要与“音乐”通信，以显示正在播放的信息。"
+          }
+        }
+      }
+    },
+    "NSLocationUsageDescription" : {
+      "comment" : "Privacy - Location Usage Description",
+      "extractionState" : "extracted_with_value",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "new",
+            "value" : "Aerial uses your location to read the current Wi-Fi network name (so you can mark trusted Wi-Fi for downloads), display local weather, and calculate sunrise/sunset times."
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Aerial utilise votre position pour lire le nom du réseau Wi-Fi actuel (afin que vous puissiez marquer des réseaux Wi-Fi de confiance pour les téléchargements), afficher la météo locale et calculer les heures de lever et de coucher du soleil."
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Aerial 会使用你的位置来读取当前 Wi-Fi 网络名称（以便你把可信的 Wi-Fi 标记为可下载网络）、显示本地天气，以及计算日出和日落时间。"
+          }
+        }
+      }
+    }
+  },
+  "version" : "1.0"
+}

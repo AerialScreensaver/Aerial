@@ -71,6 +71,34 @@ enum PlaybackMath {
     /// instant EOF, then the next clip presented seconds late and
     /// fast-forwarded to catch up. Unknown/invalid clip duration → trust
     /// the request (the reader will clamp itself).
+    /// What a jump (or Previous) does once the provider has picked.
+    enum JumpAction: Equatable {
+        /// Swap to the reader already buffered.
+        case swapBuffered
+        /// Load the pick fresh and swap to that.
+        case rebuild
+    }
+
+    /// A pick that is the video already playing may only take the buffered
+    /// reader when that reader holds the same video (repeat-one, a playlist
+    /// of one). Otherwise the buffer holds the NEXT entry, and swapping to
+    /// it played the scene after the one asked for: rebuild, which restarts
+    /// the playing video. No pick at all keeps the old behaviour (swap).
+    static func jumpAction(pick: URL?, playing: URL, buffered: URL?) -> JumpAction {
+        guard let pick else { return .swapBuffered }
+        if pick != playing { return .rebuild }
+        return buffered == playing ? .swapBuffered : .rebuild
+    }
+
+    /// Whether the provider's `pick` is a video still to be played: a file
+    /// other than the one playing. Such a pick is kept across a rebuild of
+    /// the pipeline (`VideoRenderer.unplayedPick`); no pick, or the video
+    /// already playing (a loop), is not.
+    static func isUnplayed(pick: URL?, playing: URL) -> Bool {
+        guard let pick else { return false }
+        return pick.isFileURL && pick != playing
+    }
+
     static func resumeStart(requested: Double?, clipDuration: Double, minTail: Double = 1.0) -> Double {
         guard let requested, requested.isFinite, requested > 0 else { return 0 }
         guard clipDuration.isFinite, clipDuration > 0 else { return requested }

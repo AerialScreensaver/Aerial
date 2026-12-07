@@ -151,7 +151,7 @@ struct SidecarJSONFuzzTests {
 
     @Test("playlist-progress.json and playback-handoff.json survive mutation")
     func progressAndHandoffJSON() throws {
-        let progress = PlaylistProgress(currentIndex: 3, playbackTimestamp: 7.25, updatedAt: Date(timeIntervalSinceReferenceDate: 700_000_000))
+        let progress = PlaylistProgress(currentIndex: 3, playbackTimestamp: 7.25, updatedAt: Date(timeIntervalSinceReferenceDate: 700_000_000), videoId: "video-a")
         try fuzz(PlaylistProgressState.self, seed: try encode(PlaylistProgressState(sharedProgress: progress, screenProgress: ["screen-1": progress])))
         try fuzz(PlaybackHandoff.self, seed: try encode(PlaybackHandoff(startRate: 1.0, writtenAt: Date(timeIntervalSinceReferenceDate: 700_000_000))))
     }

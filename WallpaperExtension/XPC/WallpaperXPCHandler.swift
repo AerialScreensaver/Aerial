@@ -154,7 +154,12 @@ private func screenUUID(for directDisplayID: UInt32?) -> String? {
 ///
 /// Falls back to `pickRandomCachedVideo()` if the playlist can't
 /// produce anything so the wallpaper still has *something* to show.
-private func selectPlayback(screenUUID playlistScreenUUID: String?) -> PlaybackSelection? {
+///
+/// `forJump`: this is a jump's (or cut's) own pop (see
+/// `ExtensionVideoLoader.getNextVideo`). `presentingLocalPath`: the asset on
+/// screen, for a waiting cut.
+private func selectPlayback(screenUUID playlistScreenUUID: String?, forJump: Bool = false,
+                            presentingLocalPath: String? = nil) -> PlaybackSelection? {
     // result.shouldLoop is unused: a single-entry playlist hands the file
     // engine the same URL again, which is already a gapless loop.
     // result.playDuration rides in the selection — the file engine loops
@@ -163,7 +168,8 @@ private func selectPlayback(screenUUID playlistScreenUUID: String?) -> PlaybackS
     // after a playlist cache load — exactly the cold-start/respawn case
     // where the renderer should resume at the persisted position.
     var result = ExtensionVideoLoader.shared.getNextVideo(
-        isVertical: false, screenUUID: playlistScreenUUID
+        isVertical: false, screenUUID: playlistScreenUUID,
+        forJump: forJump, presentingLocalPath: presentingLocalPath
     )
     // Skip live feeds that just proved unplayable (see
     // `LiveFeedAvailability`): pop past them. Seeing an id twice means the
@@ -173,7 +179,9 @@ private func selectPlayback(screenUUID playlistScreenUUID: String?) -> PlaybackS
     var skipped: Set<String> = []
     var nothingPlayable = false
     // The user picked this entry (popover jump): try it even if benched.
-    let userPicked = benchBypassScopes.withLock { $0.remove(playlistScreenUUID ?? sharedPlaylistScope) != nil }
+    // Only the jump's own pop takes the bypass: a boundary pre-pop queued
+    // ahead of it used it up, and the jump then skipped the benched feed.
+    let userPicked = forJump && benchBypassScopes.withLock { $0.remove(playlistScreenUUID ?? sharedPlaylistScope) != nil }
     while !userPicked, let video = result.video, video.isLive,
           liveFeedAvailability.withLock({ $0.isBenched(id: video.id, now: now) }) {
         guard skipped.insert(video.id).inserted, skipped.count <= 64 else {
@@ -392,6 +400,28 @@ private func contentsGravity(for aspectMode: AspectMode) -> CALayerContentsGravi
     }
 }
 
+/// Opaque backing for the video layer's letterbox bars. In Fit the bars
+/// are otherwise transparent and reveal the root layer's prime — a frame
+/// frozen at acquire, so "remains of an old video" for the window's whole
+/// life. Nil in Fill, where the video covers the layer.
+private func letterboxBacking(for aspectMode: AspectMode) -> CGColor? {
+    switch aspectMode {
+    case .fill: return nil
+    case .fit:  return CGColor(gray: 0, alpha: 1)
+    }
+}
+
+/// Root background under the prime: black in Fit so the start gap already
+/// shows black bars, aerial blue otherwise.
+/// How long after acquire a video layer shown directly (variant A) gets its
+/// backing: past the first frame's decode (80 to 250 ms from a saved
+/// position, longer after a deep pause), so the prime is seen until then.
+private let letterboxBackingDelay: TimeInterval = 1
+
+private func rootBackground(for aspectMode: AspectMode) -> CGColor {
+    letterboxBacking(for: aspectMode) ?? aerialBlue
+}
+
 
 /// The agent's activityState collapsed to the renderer's `.policy`
 /// pause reason: `suspended` (display asleep) ⇒ force-paused; everything
@@ -411,42 +441,43 @@ func activitySuspended(_ activityState: String) -> Bool {
 /// coherent — the loader resolves the playlist index from the asset,
 /// not from its cursor (which is one entry ahead: the pre-popped next
 /// reader).
-func flushPlaybackProgress(reason: String) {
-    for shared in sharedHandlerState.allRenderers() {
-        let scope: String? = shared.rendererKey == broadcastRendererKey ? nil : shared.rendererKey
-        let snap = shared.renderer.statusSnapshot()
-        guard snap.position > 0 else { continue }
-        ExtensionVideoLoader.shared.updateProgress(
-            timestamp: snap.position,
-            presentingLocalPath: snap.assetURL.path,
-            screenUUID: scope
-        )
+///
+/// `except`: a renderer whose position a picture save has just taken care
+/// of, from the same reading as its frame (`persistCurrentFrameToDisk`).
+func flushPlaybackProgress(reason: String, except skipped: String? = nil) {
+    for shared in sharedHandlerState.allRenderers() where shared.rendererKey != skipped {
+        writePlaybackProgress(key: shared.rendererKey, snap: shared.renderer.statusSnapshot())
     }
 }
 
-/// Per-display wall-clock of the last event-driven snapshot save, so
-/// the saver-stop burst (exit ramp + agent snapshot() + invalidate)
-/// collapses into a single PNG encode.
+/// The position a status reading saves, or nil when it saves none
+/// (`SavedPictureRule.positionToSave`): a renderer that has not played
+/// saves nothing; ahead of a cut, a PLAYING renderer saves the next video
+/// from its start (skipped before, which left the outgoing video's last
+/// timed save, up to 30 s back).
+func savedPosition(key: String, snap: VideoRenderer.StatusSnapshot) -> SavedPictureRule.Position? {
+    let timestamp: Double?
+    switch SavedPictureRule.positionToSave(position: snap.position, beforeCut: snap.beforeCut, playing: snap.rate > 0) {
+    case .nothing: return nil
+    case .fromStart: timestamp = nil
+    case .at(let position): timestamp = position
+    }
+    return SavedPictureRule.Position(
+        scope: key == broadcastRendererKey ? nil : key,
+        assetPath: snap.assetURL.path,
+        timestamp: timestamp
+    )
+}
+
+func writePlaybackProgress(key: String, snap: VideoRenderer.StatusSnapshot) {
+    if let position = savedPosition(key: key, snap: snap) { writeSavedPosition(position) }
+}
+
+/// Per-display wall-clock of the last picture save, so a burst of saves
+/// (a desktop's windows going together, suspend then exit) collapses into
+/// one encode. The saver window's own last save is never passed over
+/// (`SavedPictureRule.isDebounced`).
 private let snapshotSaveTimes = OSAllocatedUnfairLock<[UInt32: CFAbsoluteTime]>(initialState: [:])
-
-/// Last content identity written per display. `persistCurrentFrameToDisk`
-/// skips the encode + write entirely when nothing changed — a paused
-/// wallpaper's frame is identical across every suspend/exit event, and
-/// re-encoding it is what tripped macOS's daily disk-write budget in the
-/// 2026-08-29 bundle.
-private let snapshotContentIdentities = OSAllocatedUnfairLock<[UInt32: String]>(initialState: [:])
-
-/// Shared 3 s per-display gate for the ad-hoc disk rewrites (snapshot()
-/// replies, defensive primes) that used to bypass the persist debounce
-/// and stack extra multi-MB writes on top of it.
-private func shouldRewriteSnapshot(did: UInt32) -> Bool {
-    let now = CFAbsoluteTimeGetCurrent()
-    return snapshotSaveTimes.withLock { times in
-        if let last = times[did], now - last < 3 { return false }
-        times[did] = now
-        return true
-    }
-}
 
 /// One poster capture per renderer per engage window: spanned acquires
 /// request the SAME canvas frame for every display within milliseconds,
@@ -478,56 +509,93 @@ private func cachedCapture(renderer: any PlaybackRenderer, key: String) async ->
 /// the moments the frame is about to stop mattering while the renderer
 /// is still live: the saver exit ramp, the activityState → suspended
 /// transition, and invalidate.
-func persistCurrentFrameToDisk(reason: String, wid: String) {
+///
+/// It is the ONLY writer of the saved picture, and it writes the playback
+/// position WITH it: a new process shows one and resumes from the other,
+/// so they have to be the same frame. Frame, position and identity come
+/// from one reading here (mirror reads; nothing waits on the renderer's
+/// queue); the encode runs in the background and `writeSnapshot` then
+/// writes picture and position together, or neither. Snapshot replies and
+/// defensive primes used to rewrite the picture alone, which left it
+/// ahead of the position.
+///
+/// Returns the key of the renderer whose position this save takes care
+/// of, nil when it takes care of none (nothing to save from, debounced,
+/// or the live engine, whose position goes through the ordinary flush).
+@discardableResult
+func persistCurrentFrameToDisk(reason: String, wid: String) -> String? {
     guard let wallpaper = sharedHandlerState.get(wallpaperID: wid),
           let did = wallpaper.mirror.displayID,
           let shared = sharedHandlerState.renderer(forWallpaperID: wid) else {
         debugLog("  snapshot-save skipped reason=\(reason) wid=\(wid.prefix(8)) (no display/renderer)")
-        return
+        return nil
     }
     let now = CFAbsoluteTimeGetCurrent()
     let debounced = snapshotSaveTimes.withLock { times in
-        if let last = times[did], now - last < 3 { return true }
+        if SavedPictureRule.isDebounced(reason: reason, isScreenSaver: wallpaper.isScreenSaver,
+                                        sinceLast: times[did].map { now - $0 }) { return true }
         times[did] = now
         return false
     }
     if debounced {
         debugLog("  snapshot-save debounced reason=\(reason) did=\(did)")
-        return
+        return nil
     }
     let renderer = shared.renderer
-    Task.detached(priority: .utility) {
-        // Content dedupe: identical identity means the frame on disk is
-        // already this one — skip the multi-MB encode + write outright.
-        if let identity = (renderer as? VideoRenderer)?.snapshotIdentity() {
-            let unchanged = snapshotContentIdentities.withLock { ids in
-                if ids[did] == identity { return true }
-                ids[did] = identity
-                return false
-            }
-            if unchanged {
-                debugLog("  snapshot-save skipped (unchanged) reason=\(reason) did=\(did)")
-                return
-            }
+    let key = shared.rendererKey
+    let video = renderer as? VideoRenderer
+    // One reading: the frame on screen (the last decoded one survives a
+    // deep pause), where the video is, and what the frame shows.
+    let snap = video?.statusSnapshot()
+    let frame = renderer.snapshotImageBuffer() ?? video?.lastDecodedImageBuffer()
+    let identity = video?.snapshotIdentity()
+    let position = snap.flatMap { savedPosition(key: key, snap: $0) }
+    // The picture's place in this display's order, taken with the frame.
+    let sequence = takeSnapshotSequence()
+    // Content dedupe: the frame already on disk skips the multi-MB encode
+    // + write outright (a paused wallpaper's frame is identical across
+    // every suspend/exit event; re-encoding it is what tripped macOS's
+    // daily disk-write budget in the 2026-08-29 bundle). Only the frame
+    // read above has an identity.
+    let shown = frame != nil ? identity : nil
+    if let shown, snapshotIsOnDisk(shown, for: did) {
+        // The pair on disk is already this frame; its position may still
+        // be older than the picture (a timed flush in between), so write it.
+        if let position {
+            statusWriteQueue.async { writeSavedPosition(position) }
         }
-        // Same capture ladder as snapshot(): presenting frame while
-        // playing, last decoded survives deep pause, vImage blit for
-        // SDR; CIContext/poster-frame capture for 10-bit HDR or a
-        // renderer with nothing decoded yet.
-        let buffer = renderer.presentingImageBuffer()
-            ?? (renderer as? VideoRenderer)?.lastDecodedImageBuffer()
-        if let buffer, let cg = bgraCGImage(from: buffer) {
-            writeSnapshot(cg, for: did)
-            debugLog("  snapshot-save reason=\(reason) did=\(did) src=buffer \(cg.width)x\(cg.height)")
+        debugLog("  snapshot-save skipped (unchanged) reason=\(reason) did=\(did)")
+        return snap == nil ? nil : key
+    }
+    if video == nil {
+        // The live engine: its status waits on its own queue, so its
+        // (rare) position goes through the queued flush.
+        statusWriteQueue.async { flushPlaybackProgress(reason: reason) }
+    }
+    // The window's last save does not queue behind utility work: the
+    // process may be gone moments after the invalidate reply.
+    let priority: TaskPriority = reason == SavedPictureRule.windowGone ? .userInitiated : .utility
+    Task.detached(priority: priority) {
+        let place = position.map { $0.timestamp.map { String(format: " pos=%.2fs", $0) } ?? " pos=start" } ?? ""
+        // vImage blit for 8-bit frames; a CIContext render of the SAME
+        // frame for 10-bit ones (every 4K video). Only a renderer with
+        // nothing decoded yet goes on to the poster-frame capture, which
+        // has no known position to pair with.
+        if let frame, let cg = bgraCGImage(from: frame) ?? VideoRenderer.picture(of: frame) {
+            if writeSnapshot(cg, for: did, sequence: sequence, identity: shown, position: position) {
+                debugLog("  snapshot-save reason=\(reason) did=\(did) src=frame \(cg.width)x\(cg.height)\(place)")
+            }
             return
         }
-        if let frame = await renderer.captureCurrentFrame() {
-            writeSnapshot(frame, for: did)
-            debugLog("  snapshot-save reason=\(reason) did=\(did) src=capture \(frame.width)x\(frame.height)")
+        if let captured = await renderer.captureCurrentFrame() {
+            if writeSnapshot(captured, for: did, sequence: sequence, position: position) {
+                debugLog("  snapshot-save reason=\(reason) did=\(did) src=capture \(captured.width)x\(captured.height)\(place)")
+            }
         } else {
             debugLog("  snapshot-save no-frame reason=\(reason) did=\(did)")
         }
     }
+    return snap == nil ? nil : key
 }
 
 /// Fast feed watchdog across every renderer — a renderer that claims to
@@ -545,12 +613,19 @@ private let progressFlushTimer: DispatchSourceTimer = {
     let timer = DispatchSource.makeTimerSource(queue: .global(qos: .utility))
     timer.schedule(deadline: .now() + 30, repeating: 30, leeway: .seconds(5))
     timer.setEventHandler {
-        flushPlaybackProgress(reason: "periodic")
+        // On the queue every other flush runs on: from here, a position
+        // read a moment ago could land after the newer one a picture save
+        // had just written, and leave the video behind its picture.
+        statusWriteQueue.async { flushPlaybackProgress(reason: "periodic") }
         writeWallpaperStatus(reason: "periodic")
         logRendererDiagnosticsIfChanged()
         // Windows stuck on the no-video fallback get another look at
         // the cache (no-op when none are).
-        handlerQueue.async { retryAttachForUnfedWindows(reason: "periodic") }
+        handlerQueue.async {
+            retryAttachForUnfedWindows(reason: "periodic")
+            // A time slice the clock reached since the last tick.
+            checkSliceClock(reason: "periodic")
+        }
     }
     return timer
 }()
@@ -828,6 +903,7 @@ func writeWallpaperStatus(reason: String) {
     status.pid = Int(ProcessInfo.processInfo.processIdentifier)
     status.lastSeen = Date()
     status.appliedControlVersion = WallpaperControlListener.shared.lastAppliedVersion
+    status.smoothingInUse = SmoothingInUse.shared.inUse
     status.identity = runningExtensionIdentity
     status.lockedActive = sharedHandlerState.allWallpapers()
         .contains { $0.wallpaper.mirror.lastPresentationMode == "locked" }
@@ -983,6 +1059,11 @@ func attachWallpaper(
         if let did = state.displayID {
             let renderer = existing.renderer
             let hadDiskPrime = wallpaper.rootLayer.contents != nil
+            // A surface is a live frame (the desktop window's, or this
+            // renderer's own); a saved picture from disk is an image.
+            let primedWithLiveFrame = wallpaper.rootLayer.contents.map {
+                CFGetTypeID($0 as CFTypeRef) == IOSurfaceGetTypeID()
+            } ?? false
             nonisolated(unsafe) let unsafeRoot = wallpaper.rootLayer
             let destSize = state.lastDestination.size
             let captureKey = rendererKey
@@ -997,8 +1078,16 @@ func attachWallpaper(
                 // the root tree, and only if the window is still the one
                 // this prime was taken for (it used to land on a torn-down
                 // tree after a quick invalidate).
-                let buffer = renderer.presentingImageBuffer()
-                    ?? (renderer as? VideoRenderer)?.lastDecodedImageBuffer()
+                let onScreen = renderer.snapshotImageBuffer()
+                // Nothing on screen yet (a reader just rebuilt after a deep
+                // pause): the last decoded frame must not replace a live
+                // frame the window was primed with (`secondPrimeReplaces`).
+                guard SavedPictureRule.secondPrimeReplaces(frameOnScreen: onScreen != nil,
+                                                           primedWithLiveFrame: primedWithLiveFrame) else {
+                    debugLog("  Defensive prime: no frame on screen yet for did=\(did) — keeping the live frame the window was primed with")
+                    return
+                }
+                let buffer = onScreen ?? (renderer as? VideoRenderer)?.lastDecodedImageBuffer()
                 if let buffer,
                    let surface = CVPixelBufferGetIOSurface(buffer)?.takeUnretainedValue() {
                     let pixelSize = CGSize(width: CVPixelBufferGetWidth(buffer),
@@ -1012,14 +1101,10 @@ func attachWallpaper(
                         applyPrime(unsafeRoot, contents: surface, pixelSize: pixelSize,
                                    displayID: did, destSize: destSize, playing: playing)
                     }
-                    if shouldRewriteSnapshot(did: did) {
-                        DispatchQueue.global(qos: .utility).async {
-                            if let cg = bgraCGImage(from: buffer) {
-                                writeSnapshot(cg, for: did)
-                            }
-                        }
-                    }
-                    debugLog("  Defensive prime: refreshed from live renderer for did=\(did) (\(hadDiskPrime ? "over disk snapshot" : "rootLayer was blue"), surface)")
+                    // (No disk write here any more: only
+                    // `persistCurrentFrameToDisk` writes the saved picture,
+                    // with its position.)
+                    debugLog("  Defensive prime: refreshed from live renderer for did=\(did) (\(hadDiskPrime ? "over disk snapshot" : "rootLayer was blue"), surface \(IOSurfaceGetID(surface)), \(onScreen != nil ? "the frame on screen" : "the last decoded frame"))")
                     return
                 }
                 // Legacy: CIContext / poster-frame capture — a full 4K
@@ -1038,9 +1123,6 @@ func attachWallpaper(
                                pixelSize: CGSize(width: frame.width, height: frame.height),
                                displayID: did, destSize: destSize, playing: playing)
                 }
-                if shouldRewriteSnapshot(did: did) {
-                    writeSnapshot(frame, for: did)
-                }
                 debugLog("  Defensive prime: captured live frame for did=\(did) (\(hadDiskPrime ? "over disk snapshot" : "rootLayer was blue"))")
             }
         }
@@ -1054,6 +1136,10 @@ func attachWallpaper(
             ExtensionVideoLoader.shared.requestAdvanceOnNextPop(screenUUID: playlistScreenUUID)
             debugLog("⏭ saver launch: advancing instead of resuming (scope=\(playlistScreenUUID.map { String($0.prefix(8)) } ?? "shared"), path=slow, key=\(shortKey(rendererKey)), \(context))")
         }
+        // A new renderer pops its first video: whatever the scope's last
+        // renderer was continuing (a reload mark, a waiting jump or cut) is
+        // over. Not every way a renderer goes reports a teardown.
+        ExtensionVideoLoader.shared.rendererWillBeCreated(screenUUID: playlistScreenUUID)
         guard let selection = selectPlayback(screenUUID: playlistScreenUUID) else {
             // Nothing playable (playlist unresolvable AND no .mov in the
             // cache). Show the rainbow + label instead of parking the
@@ -1098,10 +1184,17 @@ func attachWallpaper(
                 // release exactly it, once, and keep whatever is attached.
                 let fresh = sharedHandlerState.get(wallpaperID: wid)
                 let freshState = fresh?.mirror
-                guard let fresh, let freshState, fresh === wallpaper,
-                      freshState.generation == startGeneration,
-                      freshState.rendererKey == rendererKey,
-                      freshState.attachedRendererKey != rendererKey else {
+                // The verdict is a pure rule (WallpaperInstallRule, unit
+                // tested): attach, discard, or — same window, same key,
+                // nothing attached, only the generation moved (a resize,
+                // scale or display change while the decoder loaded) —
+                // retry.
+                let decision = WallpaperInstallRule.decide(
+                    sameWindow: fresh === wallpaper, expectedGeneration: startGeneration,
+                    rendererKey: rendererKey,
+                    current: freshState.map { .init(generation: $0.generation, rendererKey: $0.rendererKey,
+                                                    attachedRendererKey: $0.attachedRendererKey) })
+                guard let fresh, let freshState, decision == .attach else {
                     let why: String
                     if fresh == nil {
                         why = "removed"
@@ -1118,6 +1211,22 @@ func attachWallpaper(
                     sharedHandlerState.releaseRenderer(key: rendererKey, gracePeriod: 1) { shared in
                         shared.renderer.stop()
                         debugLog("  Tore down orphaned SharedRenderer (key=\(shortKey(shared.rendererKey)))")
+                    }
+                    // A dest-move invalidates the geometry this attach
+                    // started with but need not re-key the window. Without
+                    // a retry it would be left with neither a subscriber
+                    // nor a fallback marker for retryAttachForUnfedWindows:
+                    // black until the next re-key. The surplus ref is
+                    // released above, so the retry takes its own (fast path
+                    // if the renderer is still within its grace period).
+                    if decision == .retry, let fresh, let freshState, !freshState.saverExcluded {
+                        debugLog("🔁 stale install recovery wid=\(wid.prefix(8)) key=\(shortKey(rendererKey)) — re-attaching at gen \(freshState.generation)")
+                        let scope: String? = freshState.rendererKey == broadcastRendererKey
+                            ? nil : screenUUID(for: freshState.displayID)
+                        attachWallpaper(fresh, wid: wid, rendererKey: freshState.rendererKey,
+                                        playlistScreenUUID: scope, isScreenSaver: fresh.isScreenSaver,
+                                        activitySuspended: freshState.isActivitySuspended,
+                                        context: "stale install recovery")
                     }
                     return
                 }
@@ -1234,45 +1343,84 @@ func noteSystemAppearance(_ appearance: String, reason: String) {
 }
 
 /// Re-evaluate the time-slice rule against what every renderer is
-/// showing, after the rule changed underneath it: Companion's
-/// time-settings bump (mode / Dark Mode override / sun window / …) or a
-/// system appearance flip while the rule depends on Dark Mode. Cut only
-/// on evidence (the current video sits in another slice); otherwise keep
-/// it and re-pick the pre-buffered next, which was popped under the OLD
-/// rule and would play one more off-rule video.
+/// showing, after the slice changed underneath it: Companion's
+/// time-settings bump (mode / Dark Mode override / sun window / …), a
+/// system appearance flip while the rule depends on Dark Mode, or the
+/// clock crossing a slice boundary (`checkSliceClock`). Cut only on
+/// evidence (the current video sits in another slice and the playlist
+/// has a better fit); otherwise keep it and re-pick the pre-buffered
+/// next, which was popped under the OLD slice and would play one more
+/// off-slice video.
 ///
 /// The cut is `jumpNow()`, not the playlist path's `jumpWhenResumed()`:
-/// that deferral protects paused screens from regeneration churn, but
-/// this is an explicit user action (mode switch, Dark Mode toggle) and a
-/// paused desktop is expected to follow it — exactly like a manual skip
-/// on a paused screen, which also lands through `jumpNow()`. A paused
-/// renderer presents the new video's first frame under the stopped
-/// timebase and re-arms its deep pause (see `swapToNextReader`).
+/// that deferral protects paused screens from regeneration churn, but a
+/// paused desktop is expected to follow the time of day (owner decision,
+/// 2026-10-01 for settings, 2026-12-06 for the clock) — exactly like a
+/// manual skip on a paused screen, which also lands through `jumpNow()`.
+/// A paused renderer presents the new video's first frame under the
+/// stopped timebase and re-arms its deep pause (see `swapToNextReader`).
 /// Excluded saver windows never own a renderer, so they are naturally
-/// skipped. Slice transitions by the clock don't come here — every pop
-/// re-evaluates the rule itself.
-func applySliceRuleChange(reason: String) {
+/// skipped.
+///
+/// `byClock`: nobody asked for this pass, the clock reached a boundary.
+/// A video set to repeat is then kept (found by the fork's review,
+/// 2026-12-06): repeat says "this video", and a settings change is the
+/// user's own where a boundary is not.
+func applySliceRuleChange(reason: String, byClock: Bool = false) {
     let (restricted, slice) = TimeManagement.sharedInstance.shouldRestrictPlaybackToDayNightVideo()
     let rule = restricted ? slice : "none"
+    // This pass covers the slice in force now: the clock check must not
+    // run a second one for the same change.
+    lastSeenSlice.withLock { $0 = rule }
     let renderers = sharedHandlerState.allRenderers()
     debugLog("🌗 slice rule changed (\(reason)): rule wants \(rule), \(renderers.count) renderer(s)")
     for shared in renderers {
         let path = shared.renderer.currentAssetURL.path
-        let (verdict, video) = ExtensionVideoLoader.shared.timeRuleVerdict(forLocalPath: path)
+        let scope: String? = shared.rendererKey == broadcastRendererKey ? nil : shared.rendererKey
+        let (verdict, video) = ExtensionVideoLoader.shared.timeRuleVerdict(forLocalPath: path, screenUUID: scope)
         let name = video?.secondaryName ?? (path as NSString).lastPathComponent
         let key = shared.rendererKey.prefix(8)
         switch verdict {
+        case .mismatch where SliceClockRule.keepsRepeating(byClock: byClock, repeatOne: ExtensionVideoLoader.shared.cycleMode(for: scope) == .repeatOne):
+            debugLog("🌗   key=\(key) current \(name) is \(video?.timeOfDay ?? "?") but set to repeat — keeping it")
+            // What follows it was picked under the old slice.
+            (shared.renderer as? VideoRenderer)?.reprimeNextVideo()
         case .mismatch:
             debugLog("🌗   key=\(key) current \(name) is \(video?.timeOfDay ?? "?") — cutting now (paused screens included)")
             shared.renderer.jumpNow()
         case .matches:
-            debugLog("🌗   key=\(key) current \(name) fits — keeping current, re-priming next")
+            debugLog("🌗   key=\(key) current \(name) (\(video?.timeOfDay ?? "?")) fits, or nothing in the playlist fits better — keeping current, re-priming next")
             (shared.renderer as? VideoRenderer)?.reprimeNextVideo()
         case .unknown:
             debugLog("🌗   key=\(key) current \(name) not a catalogued video — keeping current, re-priming next")
             (shared.renderer as? VideoRenderer)?.reprimeNextVideo()
         }
     }
+}
+
+/// The slice the last re-evaluation (or the first clock check) saw. See
+/// `SliceClockRule`.
+private let lastSeenSlice = OSAllocatedUnfairLock<String?>(initialState: nil)
+
+/// The clock may have crossed a slice boundary (sunrise, day, sunset,
+/// night) since the last look: re-evaluate every renderer once when it
+/// did. Nothing else notices — a pop only sees the new slice when the
+/// video on screen ends, which a desktop paused under windows may take
+/// hours to reach. Called every 30 s and at each wake; never acts during
+/// the system's sleep span (dark wakes decode nothing), so a boundary
+/// crossed asleep is applied by the wake's call.
+func checkSliceClock(reason: String) {
+    let (restricted, slice) = TimeManagement.sharedInstance.shouldRestrictPlaybackToDayNightVideo(quiet: true)
+    let current = restricted ? slice : "none"
+    let asleep = WallpaperControlListener.shared.currentSystemAsleep
+    let (action, previous): (SliceClockRule.Action, String?) = lastSeenSlice.withLock { lastSeen in
+        let action = SliceClockRule.decide(lastSeen: lastSeen, current: current, asleep: asleep)
+        let previous = lastSeen
+        if action != .none { lastSeen = current }
+        return (action, previous)
+    }
+    guard action == .reevaluate else { return }
+    applySliceRuleChange(reason: "period boundary \(previous ?? "?") → \(current), \(reason)", byClock: true)
 }
 
 /// Re-run `attachWallpaper` for every window currently showing the
@@ -1346,15 +1494,20 @@ private func seedPauseState(_ renderer: any PlaybackRenderer, rendererKey: Strin
     renderer.applyActivityPolicy(paused: activitySuspended, animated: false)
     // User/coverage are desktop concerns — dropped while Aerial isn't
     // the desktop wallpaper (see `WallpaperControlState.effectivePauseInputs`).
-    let inputs = listener.effectivePauseInputs(rendererKey: rendererKey)
-    renderer.syncCompanionPauseReasons(
-        user: inputs.user,
-        battery: listener.currentBatteryPaused,
-        coverage: inputs.coverage,
-        thermal: listener.currentThermalPaused,
-        camera: listener.currentCameraPaused,
-        systemSleep: listener.currentSystemAsleep
-    )
+    // Read + push as one ordered step against the control deltas and the
+    // host wake: a set read just before a reconcile adopted a newer state
+    // must not be enqueued on the renderer behind that reconcile's push.
+    listener.withPausePushOrdering {
+        let inputs = listener.effectivePauseInputs(rendererKey: rendererKey)
+        renderer.syncCompanionPauseReasons(
+            user: inputs.user,
+            battery: listener.currentBatteryPaused,
+            coverage: inputs.coverage,
+            thermal: listener.currentThermalPaused,
+            camera: listener.currentCameraPaused,
+            systemSleep: listener.currentSystemAsleep
+        )
+    }
 }
 
 /// Prime a fresh acquire's rootLayer with the best available frame so
@@ -1392,7 +1545,7 @@ private func primeRootLayer(_ rootLayer: CALayer, displayID: UInt32?, destSize: 
     let mode = PrefsDisplays.viewingMode
     let key = makeRendererKey(for: displayID, isShared: mode == .cloned || mode == .spanned)
     if let shared = sharedHandlerState.allRenderers().first(where: { $0.rendererKey == key }) {
-        if let buffer = shared.renderer.presentingImageBuffer(),
+        if let buffer = shared.renderer.snapshotImageBuffer(),
            let surface = CVPixelBufferGetIOSurface(buffer)?.takeUnretainedValue() {
             applyPrime(rootLayer, contents: surface,
                        pixelSize: CGSize(width: CVPixelBufferGetWidth(buffer), height: CVPixelBufferGetHeight(buffer)),
@@ -1456,7 +1609,9 @@ private func applyPrime(_ rootLayer: CALayer, contents: Any, pixelSize: CGSize?,
         )
         rootLayer.contentsGravity = .resize
     } else {
-        rootLayer.contentsGravity = .resizeAspectFill
+        // Same scaling as the video layer, so a Fit start shows the prime
+        // letterboxed instead of full-bleed and then snapping.
+        rootLayer.contentsGravity = contentsGravity(for: PrefsDisplays.aspectMode)
     }
 }
 
@@ -1698,7 +1853,7 @@ private func makeRenderer(
 /// live handoff. Shared mode passes nil so `resolvePlaylist` returns
 /// the sharedPlaylist — same content across all subscribed displays.
 private func installFileHooks(on renderer: VideoRenderer, rendererKey: String, playlistScreenUUID: String?) {
-    renderer.nextVideoProvider = { request in
+    renderer.nextVideoProvider = { [weak renderer] request in
         // A stashed live entry (popped at the START of the current video)
         // takes the slot at the loop boundary or on an explicit advance.
         // Any other call is a mid-clip re-pick — a reader rebuilt after a
@@ -1706,18 +1861,36 @@ private func installFileHooks(on renderer: VideoRenderer, rendererKey: String, p
         // starting up: the entry stays stashed and the clip keeps looping.
         // Treating those as the boundary cut files short and bounced a
         // manual jump straight back to the stream (2026-11-16).
-        if sharedHandlerState.hasPendingSwitch(key: rendererKey) {
-            guard request.allowsPendingEngineSwitch,
-                  let pending = sharedHandlerState.takePendingSwitch(key: rendererKey) else {
-                return nil
-            }
+        // The exception is a jump's own pop while the scope's jump or cut
+        // waits for it (`PendingSwitchRule`).
+        switch PendingSwitchRule.decide(
+            request: request,
+            hasPending: sharedHandlerState.hasPendingSwitch(key: rendererKey),
+            scopeAwaitsJumpOrCut: ExtensionVideoLoader.shared.awaitsJumpOrCut(screenUUID: playlistScreenUUID)
+        ) {
+        case .pop:
+            break
+        case .dropStashAndPop:
+            sharedHandlerState.clearPendingSwitch(key: rendererKey)
+            debugLog("  stashed live entry dropped for key=\(shortKey(rendererKey)) — a jump or cut is waiting for this pop")
+        case .keepLooping:
+            return nil
+        case .switchEngine:
+            guard let pending = sharedHandlerState.takePendingSwitch(key: rendererKey) else { return nil }
             switchSharedRenderer(key: rendererKey, to: pending, playlistScreenUUID: playlistScreenUUID)
             return nil   // loop current until the switch lands
         }
         // shouldLoop unused — see selectPlayback. resumeTimestamp is
         // irrelevant here: loop boundaries always start the next video at
         // zero. playDuration travels with the pop for bounded looping.
-        guard let selection = selectPlayback(screenUUID: playlistScreenUUID) else { return nil }
+        guard let selection = selectPlayback(screenUUID: playlistScreenUUID, forJump: request.isJumpPop,
+                                             presentingLocalPath: renderer?.currentAssetURL.path) else { return nil }
+        // The pop found the scope's waiting cut overtaken (the screen
+        // already shows a listed video): the renderer's deferred jump for
+        // it is moot. (We are on the renderer's queue here.)
+        if ExtensionVideoLoader.shared.takeCutOvertaken(screenUUID: playlistScreenUUID) {
+            renderer?.deferredCutIsOver()
+        }
         switch selection {
         case .file(let url, _, _, let playDuration):
             return VideoRenderer.NextVideo(url: url, playDuration: playDuration)
@@ -1726,6 +1899,13 @@ private func installFileHooks(on renderer: VideoRenderer, rendererKey: String, p
             debugLog("  live entry queued for key=\(shortKey(rendererKey)) — engine switch at the loop boundary")
             return nil
         }
+    }
+
+    // A pick the renderer kept across a deep pause or a recovery is used
+    // only while a pop would still give it (listed, on disk, fits the
+    // time-of-day rule).
+    renderer.unplayedPickIsCurrent = { url in
+        ExtensionVideoLoader.shared.pickIsCurrent(forLocalPath: url.path, screenUUID: playlistScreenUUID)
     }
 
     // Play-duration cut before a live entry: the renderer arms the cut
@@ -1739,9 +1919,12 @@ private func installFileHooks(on renderer: VideoRenderer, rendererKey: String, p
         return true
     }
 
-    renderer.previousVideoProvider = {
+    renderer.previousVideoProvider = { [weak renderer] in
+        // The asset on screen: Previous steps back from IT, not from the
+        // loader's cursor, which is one entry ahead.
         guard let result = ExtensionVideoLoader.shared.popPreviousFromPlaylist(
-            screenUUID: playlistScreenUUID
+            screenUUID: playlistScreenUUID,
+            presentingLocalPath: renderer?.currentAssetURL.path
         ) else { return nil }
         guard let selection = playbackSelection(for: result.video, resumeAt: nil,
                                                 playDuration: result.playDuration) else { return nil }
@@ -1770,6 +1953,12 @@ private func installFileHooks(on renderer: VideoRenderer, rendererKey: String, p
     renderer.onVideoChanged = {
         scheduleVideoChangeStatusWrite()
         pushCurrentVideoToOverlays(rendererKey: rendererKey, reason: "video-change")
+    }
+
+    // A clock held for a rebuilt reader's first frames is starting: the
+    // picture stood still meanwhile, so a presenter may be at its 1 Hz poll.
+    renderer.onFramesExpected = {
+        DispatchQueue.main.async { wakeContentsSwapPresenters() }
     }
 
     // Pump watchdog: the renderer's queue is stuck inside a blocking
@@ -1826,7 +2015,16 @@ private func replaceStalledRenderer(_ stalled: VideoRenderer, key: String, url: 
 /// recovery, and the way back to the file engine.
 private func installLiveHooks(on renderer: LiveStreamRenderer, rendererKey: String, playlistScreenUUID: String?) {
     renderer.selectNext = {
-        selectPlayback(screenUUID: playlistScreenUUID)
+        // A live renderer makes only routine pops, and has no file on
+        // screen for a waiting cut to be judged by: while its scope's cut
+        // (or jump) waits, its next rotation IS that pop. Otherwise the
+        // cut's entry would be handed out, unconsumed, for ever.
+        selectPlayback(screenUUID: playlistScreenUUID,
+                       forJump: ExtensionVideoLoader.shared.awaitsJumpOrCut(screenUUID: playlistScreenUUID))
+    }
+    // A jump's own pop (popover / Library jump, a playlist cut).
+    renderer.selectForJump = {
+        selectPlayback(screenUUID: playlistScreenUUID, forJump: true)
     }
     renderer.selectPrevious = {
         guard let result = ExtensionVideoLoader.shared.popPreviousFromPlaylist(
@@ -1915,8 +2113,12 @@ private func applyOverlayVideo(rendererKey: String, reason: String, generation: 
     // below (`overlayDriver` is MainActor-isolated), so a window whose
     // driver is rebuilt meanwhile gets the video on its CURRENT driver.
     let targets = sharedHandlerState.allWallpapers()
-        .filter { $0.wallpaper.mirror.rendererKey == rendererKey && $0.wallpaper.mirror.hasOverlay }
+        .filter { $0.wallpaper.mirror.rendererKey == rendererKey }
         .map(\.wallpaper)
+    // (No `hasOverlay` filter: that echo is written by a main → handler
+    // hop, so the "renderer-install" push could run before it landed and
+    // drop the first video. A window without a driver is skipped in the
+    // main hop anyway.)
     // The menu bar band ("Color from video", the blur styles) rides the
     // same cut timing.
     let menuBarStyle = WallpaperControlListener.shared.currentMenuBarBackground
@@ -2084,7 +2286,7 @@ func reconfigureAllWallpapers() {
     assertHandlerQueue("reconfigureAllWallpapers")
     let mode = PrefsDisplays.viewingMode
     let isShared = (mode == .cloned || mode == .spanned)
-    debugLog("🔧 reconfigure: viewingMode=\(mode.displayName) aspect=\(PrefsDisplays.aspectMode == .fill ? "fill" : "fit")")
+    debugLog("🔧 reconfigure: viewingMode=\(mode.logName) aspect=\(PrefsDisplays.aspectMode == .fill ? "fill" : "fit")")
     // Beacon: re-keying while saver windows are live doubles the window
     // count and races per-window renderer creation (four-monitor log:
     // duplicate Creating SharedRenderer + Lost race per key) — flag it
@@ -2138,15 +2340,26 @@ func reapplyGeometry(to wallpaper: ActiveWallpaper) {
     let layer = wallpaper.displayLayer
     CATransaction.begin()
     CATransaction.setDisableActions(true)
-    layer.videoGravity = videoGravity(for: PrefsDisplays.aspectMode)
+    let aspect = PrefsDisplays.aspectMode
+    layer.videoGravity = videoGravity(for: aspect)
+    // Variant A shows this layer: back its letterbox bars (no per-frame
+    // hook to wait for the first frame). Off-tree in variant D.
+    layer.backgroundColor = letterboxBacking(for: aspect)
     if let spanned = spannedLayerFrame(for: state.displayID, playing: state.saverPlayingDisplays) {
         layer.frame = spanned.sanitized("rebind spanned")
     } else {
         layer.frame = CGRect(origin: .zero, size: state.lastDestination.size).sanitized("rebind per-display")
     }
     if let swap = wallpaper.contentsSwapLayer {
-        swap.contentsGravity = contentsGravity(for: PrefsDisplays.aspectMode)
+        swap.contentsGravity = contentsGravity(for: aspect)
         swap.frame = layer.frame
+        // Only under live contents — until then the root's prime shows
+        // through; the presenter adds the backing with its first frame.
+        swap.backgroundColor = swap.contents != nil ? letterboxBacking(for: aspect) : nil
+    }
+    // A blanked tree's root stays clear (found by the fork's review).
+    if wallpaper.rootLayer.backgroundColor != nil {
+        wallpaper.rootLayer.backgroundColor = rootBackground(for: aspect)
     }
     CATransaction.commit()
 }
@@ -2354,6 +2567,9 @@ private func excludeSaverWindow(_ wallpaper: ActiveWallpaper, wid: String, playi
         // Sibling acquires prime from a live swap layer's contents
         // (`primeRootLayer` tier 1) — a black window must not offer one.
         swap.contents = nil
+        // Back to transparent: if the window is included again, its prime
+        // shows until the presenter's first frame restores the backing.
+        swap.backgroundColor = nil
         swap.removeFromSuperlayer()
     }
     wallpaper.displayLayer.removeFromSuperlayer()   // variant A; a no-op for D's off-tree twin
@@ -2406,7 +2622,7 @@ private func includeSaverWindow(_ wallpaper: ActiveWallpaper, wid: String, playi
     }
     CATransaction.begin()
     CATransaction.setDisableActions(true)
-    wallpaper.rootLayer.backgroundColor = aerialBlue
+    wallpaper.rootLayer.backgroundColor = rootBackground(for: PrefsDisplays.aspectMode)
     primeRootLayer(wallpaper.rootLayer, displayID: state.displayID, destSize: state.lastDestination.size, playing: playing)
     // Video is always the bottom sublayer (acquire adds it first; badge,
     // overlay and fallback append above it).
@@ -2837,7 +3053,7 @@ final class WallpaperXPCHandler: NSObject, WallpaperExtensionXPCProtocol {
             // prime (a stale frame would be exactly the wrong thing).
             rootLayer.backgroundColor = NSColor.black.cgColor
         } else {
-            rootLayer.backgroundColor = aerialBlue
+            rootLayer.backgroundColor = rootBackground(for: PrefsDisplays.aspectMode)
             primeRootLayer(rootLayer, displayID: displayID, destSize: destSize, playing: saverPlaying)
         }
         // Private property setter — same unrecognized-selector risk as
@@ -2949,6 +3165,20 @@ final class WallpaperXPCHandler: NSObject, WallpaperExtensionXPCProtocol {
         //     An excluded window keeps the plain per-display frame: its
         //     fold may be empty, and `includeSaverWindow` re-slices anyway.
         perAcquireLayer.videoGravity = videoGravity(for: PrefsDisplays.aspectMode)
+        // Fit: black behind the letterbox bars (variant A; the swap layer
+        // of variant D gets its backing from the presenter's first frame).
+        // Not at once: this layer has no first-frame hook, and backed from
+        // the start it hid the root's prime behind black until the first
+        // frame was decoded (found by the fork's review, 2026-12-06).
+        if letterboxBacking(for: PrefsDisplays.aspectMode) != nil {
+            handlerQueue.asyncAfter(deadline: .now() + letterboxBackingDelay) { [weak perAcquireLayer] in
+                guard let perAcquireLayer, let backing = letterboxBacking(for: PrefsDisplays.aspectMode) else { return }
+                CATransaction.begin()
+                CATransaction.setDisableActions(true)
+                perAcquireLayer.backgroundColor = backing
+                CATransaction.commit()
+            }
+        }
         if !saverExcluded, let spannedFrame = spannedLayerFrame(for: displayID, playing: saverPlaying) {
             perAcquireLayer.frame = spannedFrame.sanitized("acquire spanned")
             debugLog("  spanned: layer frame=\(spannedFrame) for did=\(displayID ?? 0), gravity=\(perAcquireLayer.videoGravity.rawValue)")
@@ -3084,7 +3314,7 @@ final class WallpaperXPCHandler: NSObject, WallpaperExtensionXPCProtocol {
                 isScreenSaver: isScreenSaver,
                 advanceAtLaunch: advanceAtLaunch,
                 activitySuspended: activitySuspended(ctx.activityState),
-                context: "acquire mode=\(mode.displayName)"
+                context: "acquire mode=\(mode.logName)"
             )
             // Churn eviction for this acquire runs post-reply (see the
             // reply block below) — its stuck-layer check syncs onto the
@@ -3442,12 +3672,6 @@ final class WallpaperXPCHandler: NSObject, WallpaperExtensionXPCProtocol {
             dumpMirror(idObj, label: "invalidate.id", depth: 3)
         }
 
-        // Last guaranteed moment with a live position for this acquire's
-        // renderer — flush so a follow-up cold start resumes close by.
-        // Off the XPC thread: the teardown below is grace-deferred, so
-        // the renderer is still there when this runs.
-        statusWriteQueue.async { flushPlaybackProgress(reason: "invalidate") }
-
         var cleaned = false
         var uuidStr: String?
         if let idObj = id as? NSObject {
@@ -3462,6 +3686,10 @@ final class WallpaperXPCHandler: NSObject, WallpaperExtensionXPCProtocol {
         // decision never depends on queue wait).
         if let uuid = uuidStr {
             sharedHandlerState.markInvalidating(wallpaperID: uuid)
+        } else {
+            // No window to save a picture for: still the last guaranteed
+            // moment with live positions, so flush them.
+            statusWriteQueue.async { flushPlaybackProgress(reason: "invalidate") }
         }
         var queueWaitMs = 0
         let queueEnter = CFAbsoluteTimeGetCurrent()
@@ -3469,12 +3697,18 @@ final class WallpaperXPCHandler: NSObject, WallpaperExtensionXPCProtocol {
             queueWaitMs = Int((CFAbsoluteTimeGetCurrent() - queueEnter) * 1000)
             HandlerDebugInjectors.holdHandlerQueueIfArmed(at: "invalidate seq=\(seq)")
             if let uuid = uuidStr {
-                // Persist the visible frame while the renderer is
-                // guaranteed live — same "last moment" rationale as the
-                // progress flush above. The debounce collapses this to
-                // a no-op when the exit ramp or suspend transition
-                // already saved seconds ago.
-                persistCurrentFrameToDisk(reason: "invalidate", wid: uuid)
+                // Persist the visible frame, WITH its position, while the
+                // renderer is guaranteed live. The debounce collapses a
+                // desktop window's save to a no-op when the exit ramp or
+                // suspend transition already saved seconds ago; the saver
+                // window's is never passed over.
+                let saved = persistCurrentFrameToDisk(reason: SavedPictureRule.windowGone, wid: uuid)
+                // Last guaranteed moment with a live position for the
+                // OTHER renderers (and for this one when the save took
+                // care of none): flush so a follow-up cold start resumes
+                // close by. Off the XPC thread: the teardown below is
+                // grace-deferred, so the renderers are still there.
+                statusWriteQueue.async { flushPlaybackProgress(reason: "invalidate", except: saved) }
                 // Unsubscribe THIS acquire's displayLayer from its
                 // SharedRenderer BEFORE releasing refCount + removing
                 // the ActiveWallpaper. Teardown is still deferred via
@@ -3545,22 +3779,14 @@ final class WallpaperXPCHandler: NSObject, WallpaperExtensionXPCProtocol {
             // presentingImageBuffer = exact visible frame while
             // playing; lastDecodedImageBuffer survives deep pause.
             if let renderer = shared?.renderer {
-                let buffer = renderer.presentingImageBuffer()
+                let buffer = renderer.snapshotImageBuffer()
                     ?? (renderer as? VideoRenderer)?.lastDecodedImageBuffer()
                 if let buffer, let xpc = makeSnapshotXPC(fromPixelBuffer: buffer) {
                     reply(xpc, nil)
                     debugLog("  Snapshot replied (blit \(CVPixelBufferGetWidth(buffer))x\(CVPixelBufferGetHeight(buffer)))")
-                    // Disk-cache refresh off the critical path; the
-                    // buffer retain briefly pins one pool surface.
-                    // 3 s-gated: the engage/exit bursts used to stack
-                    // several multi-MB rewrites of the same frame.
-                    if let did = displayID, shouldRewriteSnapshot(did: did) {
-                        DispatchQueue.global(qos: .utility).async {
-                            if let cg = bgraCGImage(from: buffer) {
-                                writeSnapshot(cg, for: did)
-                            }
-                        }
-                    }
+                    // (A reply no longer refreshes the picture on disk:
+                    // only `persistCurrentFrameToDisk` writes it, with
+                    // its position.)
                     return
                 }
             }
@@ -3587,9 +3813,6 @@ final class WallpaperXPCHandler: NSObject, WallpaperExtensionXPCProtocol {
                     }
                 }
                 if let captured {
-                    if let did = displayID, shouldRewriteSnapshot(did: did) {
-                        writeSnapshot(captured, for: did)
-                    }
                     if let xpc = makeSnapshotXPC(from: captured) {
                         reply(xpc, nil)
                         debugLog("  Snapshot replied (live frame \(captured.width)x\(captured.height))")
@@ -3715,6 +3938,10 @@ final class WallpaperXPCHandler: NSObject, WallpaperExtensionXPCProtocol {
             // force pause before the recovery re-primes.
             WallpaperControlListener.shared.noteHostDidWake()
             recoverAllRenderersAfterWake(reason: "hostDidWake")
+            // The time slice may have changed during the sleep: the
+            // resume above recreates the video that was on screen, and
+            // this cuts it (with the usual fade) when it no longer fits.
+            handlerQueue.async { checkSliceClock(reason: "hostDidWake") }
             DispatchQueue.global(qos: .userInitiated).asyncAfter(deadline: .now() + 2) {
                 recoverAllRenderersAfterWake(reason: "hostDidWake+2s")
                 // Displays can come back re-numbered after sleep

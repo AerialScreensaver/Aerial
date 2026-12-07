@@ -25,7 +25,7 @@ class FirstLaunchWizardWindowController: NSWindowController {
             backing: .buffered,
             defer: false
         )
-        window.title = "Welcome to Aerial 4 !"
+        window.title = String(localized: "Welcome to Aerial 4 !")
         window.isReleasedWhenClosed = false
         window.center()
 
@@ -48,8 +48,7 @@ class FirstLaunchWizardWindowController: NSWindowController {
     /// finishes step 3. Mirrors `PathMigrationWindowController.showModal`.
     func showModal(onComplete: @escaping () -> Void) {
         self.onComplete = onComplete
-        window?.makeKeyAndOrderFront(nil)
-        NSApp.activate(ignoringOtherApps: true)
+        if let window { MainActor.assumeIsolated { WindowFronting.front(window) } }
         NSApp.runModal(for: window!)
     }
 

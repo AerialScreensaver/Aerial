@@ -8,17 +8,19 @@
 import Cocoa
 
 struct Helpers {
-    static func showErrorAlert(question: String, text: String, button: String = "OK") {
+    static func showErrorAlert(question: String, text: String, button: String = String(localized: "OK")) {
         let alert = NSAlert()
         alert.messageText = question
         alert.informativeText = text
         alert.alertStyle = .critical
         alert.icon = NSImage(named: NSImage.cautionName)
         alert.addButton(withTitle: button)
-        alert.runModal()
+        // These fire from startup checks: front the alert, or it opens
+        // behind whatever app is active.
+        WindowFronting.runModalFronted(alert)
     }
     
-    static func showAlert(question: String, text: String, button1: String = "OK", button2: String = "Cancel") -> Bool {
+    static func showAlert(question: String, text: String, button1: String = String(localized: "OK"), button2: String = String(localized: "Cancel")) -> Bool {
         let alert = NSAlert()
         alert.messageText = question
         alert.informativeText = text
@@ -28,7 +30,7 @@ struct Helpers {
         alert.addButton(withTitle: button2)
         
         alert.buttons[0].isHighlighted = true
-        return alert.runModal() == NSApplication.ModalResponse.alertFirstButtonReturn
+        return WindowFronting.runModalFronted(alert) == NSApplication.ModalResponse.alertFirstButtonReturn
     }
     
     static var version: String {

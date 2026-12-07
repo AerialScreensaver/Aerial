@@ -201,7 +201,7 @@ enum MenuBarBackgroundController {
             // The presenting ring is empty in deep pause; the newest decoded
             // frame survives it, so a restyle while paused still has a picture.
             let renderer = sharedHandlerState.renderer(forWallpaperID: wid)?.renderer
-            guard let buffer = renderer?.presentingImageBuffer()
+            guard let buffer = renderer?.snapshotImageBuffer()
                     ?? (renderer as? VideoRenderer)?.lastDecodedImageBuffer(),
                   let source = sourceRect(for: band, in: wallpaper, buffer: buffer) else {
                 // No picture at all: don't leave an image with the old tint
@@ -274,7 +274,7 @@ enum MenuBarBackgroundController {
 
     private static func sample(rendererKey: String, renderer: any PlaybackRenderer,
                                reason: String, attempt: Int = 0) {
-        let buffer = renderer.presentingImageBuffer()
+        let buffer = renderer.snapshotImageBuffer()
             ?? (renderer as? VideoRenderer)?.lastDecodedImageBuffer()
         sampleQueue.async { [weak renderer] in
             guard let buffer else {

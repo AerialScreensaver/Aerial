@@ -265,6 +265,13 @@ extension PersistedPlaylist {
         }
         return nil
     }
+
+    /// The cursor position of the entry ON SCREEN: where Previous steps
+    /// back from. The cursor itself is one ahead (the pre-popped next
+    /// reader). A video not in this playlist leaves the cursor alone.
+    func cursorOnScreen(videoId: String) -> Int {
+        index(ofVideoId: videoId) ?? currentIndex
+    }
 }
 
 // MARK: - Extension progress sidecar persisted to /Users/Shared/Aerial/playlist-progress.json
@@ -278,7 +285,103 @@ struct PlaylistProgress: Codable {
     var currentIndex: Int
     var playbackTimestamp: Double?
     var updatedAt: Date
+    /// The video on screen. `currentIndex` alone is only good in the order
+    /// it was taken from: the extension reshuffles its playlist in memory
+    /// each time it wraps and never writes that order, so its index named
+    /// another video in the order on disk (the screen saver showed its saved
+    /// picture of one scene, then played another; Magic Window Air fork,
+    /// 2026-12-01).
+    /// Nil in a file from a build before this.
+    var videoId: String?
+
+    init(currentIndex: Int, playbackTimestamp: Double?, updatedAt: Date, videoId: String? = nil) {
+        self.currentIndex = currentIndex
+        self.playbackTimestamp = playbackTimestamp
+        self.updatedAt = updatedAt
+        self.videoId = videoId
+    }
 }
+
+extension PersistedPlaylist {
+    /// Where saved progress lands in THIS playlist's order: the entry
+    /// playing the video it names, nearest at or before its index, with its
+    /// time. A video no longer listed leaves the cursor where it is and
+    /// has no time, since the time belongs to that video. Progress that
+    /// names no video (an older build's) is taken by index, as before.
+    func position(of progress: PlaylistProgress) -> (index: Int, timestamp: Double?) {
+        let last = max(entries.count - 1, 0)
+        let clamped = min(max(progress.currentIndex, 0), last)
+        guard let videoId = progress.videoId else {
+            return (clamped, progress.playbackTimestamp)
+        }
+        if let found = index(ofVideoId: videoId, searchingBackFrom: clamped) {
+            return (found, progress.playbackTimestamp)
+        }
+        return (min(max(currentIndex, 0), last), nil)
+    }
+
+    /// The time to keep once `index` is the entry finally adopted. The
+    /// time belongs to the video the progress names: an index moved to
+    /// another video (the app's now-playing echo can do that) has none.
+    /// Progress that names no video keeps its time, as before.
+    func timestamp(of progress: PlaylistProgress, at index: Int) -> Double? {
+        guard let videoId = progress.videoId else { return progress.playbackTimestamp }
+        guard entries.indices.contains(index), entries[index].videoId == videoId else { return nil }
+        return progress.playbackTimestamp
+    }
+
+    /// What to log about placing `progress` here, or nil when its index
+    /// already names its video in this order.
+    func placementNote(of progress: PlaylistProgress) -> String? {
+        let position = position(of: progress)
+        if let videoId = progress.videoId, index(ofVideoId: videoId) == nil {
+            return "video \(videoId) is not in this playlist: cursor kept at \(position.index), time dropped"
+        }
+        guard position.index != progress.currentIndex else { return nil }
+        return "index \(progress.currentIndex) → \(position.index) in this order (\(progress.videoId ?? "no video named"))"
+    }
+}
+
+extension PlaylistState {
+    /// Take the extension's saved progress into these playlists, the one
+    /// merge both readers use (the extension's loader and the app's
+    /// PlaylistManager). Progress older than a playlist is ignored: that
+    /// playlist was generated after it. `adopting` may move the index
+    /// (the app's now-playing echo); `scope` is nil for the shared playlist.
+    /// Returns whether anything was merged.
+    @discardableResult
+    mutating func merge(
+        _ progress: PlaylistProgressState,
+        adopting adopt: (_ index: Int, _ playlist: PersistedPlaylist, _ scope: String?) -> Int = { index, _, _ in index },
+        note: (String) -> Void = { _ in }
+    ) -> Bool {
+        func merged(_ playlist: PersistedPlaylist, _ saved: PlaylistProgress, scope: String?) -> PersistedPlaylist? {
+            guard saved.updatedAt > playlist.generatedAt else { return nil }
+            var playlist = playlist
+            if let text = playlist.placementNote(of: saved) {
+                note("saved progress \(text) (scope=\(scope.map { String($0.prefix(8)) } ?? "shared"))")
+            }
+            let index = adopt(playlist.position(of: saved).index, playlist, scope)
+            playlist.currentIndex = index
+            playlist.playbackTimestamp = playlist.timestamp(of: saved, at: index)
+            return playlist
+        }
+        var changed = false
+        if let saved = progress.sharedProgress, let shared = sharedPlaylist,
+           let result = merged(shared, saved, scope: nil) {
+            sharedPlaylist = result
+            changed = true
+        }
+        for (uuid, saved) in progress.screenProgress {
+            if let playlist = screenPlaylists[uuid], let result = merged(playlist, saved, scope: uuid) {
+                screenPlaylists[uuid] = result
+                changed = true
+            }
+        }
+        return changed
+    }
+}
+
 
 // MARK: - File paths
 

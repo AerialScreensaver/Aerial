@@ -31,7 +31,9 @@ func spannedLayerFrame(for displayID: UInt32?, playing: Set<String>? = nil) -> C
         debugLog("  🧭 spanned did=\(did): screen NOT FOUND in DisplayDetection — falling back to per-display sizing")
         return nil
     }
-    let frame = SpannedGeometry.layerFrame(canvas: zRect, zeroedOrigin: screen.zeroedOrigin)
+    // The canvas is in the main display's points; `spannedScale` brings it into this
+    // display's own, so the video is one physical size on every display.
+    let frame = SpannedGeometry.layerFrame(canvas: zRect, zeroedOrigin: screen.zeroedOrigin, scale: screen.spannedScale)
     // Belt for the NaN family: a degenerate detection pass (display
     // detaching mid-enumeration, zero-size canvas, poisoned margins)
     // must fall back to per-display sizing, never reach CALayer —
@@ -50,7 +52,7 @@ func spannedLayerFrame(for displayID: UInt32?, playing: Set<String>? = nil) -> C
     // math can be verified offline against the user's exact layout —
     // negative-origin screens (left of / below main) are the suspects.
     let slice = SpannedGeometry.visibleSlice(layerFrame: frame, windowSize: screen.bottomLeftFrame.size)
-    debugLog("  🧭 spanned did=\(did) raw=\(screen.bottomLeftFrame) zeroedOrigin=\(screen.zeroedOrigin) canvas=\(zRect) layerFrame=\(frame) visibleSlice=\(slice.map { "\($0)" } ?? "NONE (layer misses window!)")")
+    debugLog("  🧭 spanned did=\(did) raw=\(screen.bottomLeftFrame) scale=\(screen.spannedScale) placed=\(screen.spannedFrame) zeroedOrigin=\(screen.zeroedOrigin) canvas=\(zRect) layerFrame=\(frame) visibleSlice=\(slice.map { "\($0)" } ?? "NONE (layer misses window!)")")
     return frame
 }
 
@@ -334,6 +336,12 @@ final class ContentsSwapPresenter {
             CATransaction.begin()
             CATransaction.setDisableActions(true)
             layer.contents = surface
+            // Fit: opaque black behind the letterbox bars, from the first
+            // live frame on (before it, the root's prime shows through).
+            // Without it the bars reveal that prime — a stale frame.
+            if layer.contentsGravity == .resizeAspect, layer.backgroundColor == nil {
+                layer.backgroundColor = CGColor(gray: 0, alpha: 1)
+            }
             CATransaction.commit()
         } else if !isIdle {
             unchangedTicks += 1
@@ -345,9 +353,15 @@ final class ContentsSwapPresenter {
     /// expected frame changes (resume/jump/saver engage) so the mirror
     /// doesn't spend its first second at the 1 Hz poll rate. Missing a
     /// wake path is safe — the poll catches the change within 1 s.
+    /// A presenter not yet idle starts its count of unchanged ticks again:
+    /// a resume in the last moments before the idle mark was parked before
+    /// the ramping clock's first new frame, and its picture held for the
+    /// poll's second, then jumped (saver start; from the Magic Window Air
+    /// fork, 2026-12-06).
     func wake() {
         DispatchQueue.main.async { [weak self] in
-            guard let self, !self.stopped, self.isIdle else { return }
+            guard let self, !self.stopped else { return }
+            guard self.isIdle else { self.unchangedTicks = 0; return }
             self.upshift()
         }
     }

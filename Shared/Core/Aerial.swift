@@ -58,14 +58,20 @@ class Aerial: NSObject {
     }
 
     // Alerts
-    func showErrorAlert(question: String, text: String, button: String = "OK") {
+    func showErrorAlert(question: String, text: String, button: String = String(localized: "OK")) {
         let alert = NSAlert()
         alert.messageText = question
         alert.informativeText = text
         alert.alertStyle = .critical
         alert.icon = NSImage(named: NSImage.cautionName)
         alert.addButton(withTitle: button)
+        #if COMPANION_APP
+        // Raised by background work (source downloads): front the alert,
+        // or it opens behind whatever app is active.
+        WindowFronting.runModalFronted(alert)
+        #else
         alert.runModal()
+        #endif
     }
 
     // Launch a process through shell and capture/return output

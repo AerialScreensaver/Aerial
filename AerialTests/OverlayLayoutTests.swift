@@ -211,3 +211,126 @@ struct OverlayLayoutTests {
         #expect(layout.instance(withID: UUID()) == nil)
     }
 }
+
+@Suite("Overlay text rules")
+struct OverlayTextRuleTests {
+
+    @Test("A location overlay hides after ten seconds only when it is the one set to fade")
+    func locationIsShown() {
+        typealias T = LocationOverlayText
+        // No text: nothing shows outside the preview.
+        #expect(!T.isShown(isPreview: false, visible: false, fadedOut: false, fades: false))
+        #expect(T.isShown(isPreview: true, visible: false, fadedOut: true, fades: true))
+        // Text, ten seconds not passed: both kinds show.
+        #expect(T.isShown(isPreview: false, visible: true, fadedOut: false, fades: true))
+        #expect(T.isShown(isPreview: false, visible: true, fadedOut: false, fades: false))
+        // Ten seconds passed: "Always" stays, "10 seconds" goes.
+        #expect(T.isShown(isPreview: false, visible: true, fadedOut: true, fades: false))
+        #expect(!T.isShown(isPreview: false, visible: true, fadedOut: true, fades: true))
+    }
+
+    @Test("Hide AM/PM leaves no space where the marker was")
+    func hideAmPmTrims() {
+        // 17:33:07 UTC.
+        let date = Date(timeIntervalSince1970: 17 * 3600 + 33 * 60 + 7)
+        let utc = TimeZone(identifier: "UTC")
+        func clock(_ format: String, seconds: Bool, hide: Bool, _ locale: String) -> String {
+            ClockOverlayText.string(date: date, format: format, showSeconds: seconds, hideAmPm: hide,
+                                    locale: Locale(identifier: locale), timeZone: utc)
+        }
+        #expect(clock("12hours", seconds: false, hide: true, "en_US") == "5:33")
+        #expect(clock("12hours", seconds: true, hide: true, "en_US") == "5:33:07")
+        #expect(clock("24hours", seconds: false, hide: false, "en_US") == "17:33")
+        // The marker is still there when it is not hidden.
+        let shown = clock("12hours", seconds: false, hide: false, "en_US")
+        #expect(shown.hasPrefix("5:33") && shown.count > 4)
+        // Whatever the locale's pattern, no edge whitespace is left.
+        for locale in ["en_US", "ko_KR", "ja_JP", "fr_FR", "de_DE"] {
+            let text = clock("default", seconds: false, hide: true, locale)
+            #expect(text == text.trimmingCharacters(in: .whitespaces), "\(locale)")
+        }
+    }
+}
+
+@Suite("Overlay formatters and numbers")
+struct OverlayFormatterTests {
+
+    @Test("A formatter is shared per key and rebuilt once it expires")
+    func formatterCache() {
+        let store = OverlayFormatters.Store(lifetime: 60, observesSystemChanges: false)
+        let start = Date(timeIntervalSince1970: 1_000_000)
+        var made = 0
+        func formatter(_ key: String, at offset: TimeInterval) -> DateFormatter {
+            store.shared(key, now: start.addingTimeInterval(offset)) { made += 1; return DateFormatter() }
+        }
+        let first = formatter("a", at: 0)
+        #expect(formatter("a", at: 30) === first)
+        #expect(made == 1)
+        // Another key is another formatter.
+        #expect(formatter("b", at: 30) !== first)
+        #expect(made == 2)
+        // Expired: rebuilt, and the new one is then shared.
+        let rebuilt = formatter("a", at: 61)
+        #expect(rebuilt !== first)
+        #expect(formatter("a", at: 62) === rebuilt)
+        #expect(made == 3)
+        // The clock going backwards never keeps a formatter "from the future".
+        #expect(formatter("a", at: 10) !== rebuilt)
+        // Cleared: everything is rebuilt.
+        store.clear()
+        let before = made
+        _ = formatter("b", at: 62)
+        #expect(made == before + 1)
+    }
+
+    @Test("The cached clock gives the same text as a fresh formatter, call after call")
+    func cachedClockIsStable() {
+        let utc = TimeZone(identifier: "UTC")
+        let date = Date(timeIntervalSince1970: 17 * 3600 + 33 * 60 + 7)
+        func clock(_ date: Date, hide: Bool) -> String {
+            ClockOverlayText.string(date: date, format: "12hours", showSeconds: true, hideAmPm: hide,
+                                    locale: Locale(identifier: "en_US"), timeZone: utc)
+        }
+        #expect(clock(date, hide: true) == "5:33:07")
+        #expect(clock(date.addingTimeInterval(1), hide: true) == "5:33:08")
+        // Hide AM/PM on and off are different formatters, not one mutated in place.
+        #expect(clock(date, hide: false).hasPrefix("5:33:07") && clock(date, hide: false) != "5:33:07")
+        #expect(clock(date, hide: true) == "5:33:07")
+    }
+
+    @Test("Decimals and percentages follow the region")
+    func regionNumbers() {
+        let us = Locale(identifier: "en_US"), de = Locale(identifier: "de_DE"), fr = Locale(identifier: "fr_FR")
+        #expect(OverlayNumberFormat.decimal(21.5, places: 1, locale: us) == "21.5")
+        #expect(OverlayNumberFormat.decimal(21.0, places: 1, locale: us) == "21.0")
+        #expect(OverlayNumberFormat.decimal(21.5, places: 1, locale: de) == "21,5")
+        #expect(OverlayNumberFormat.decimal(-3.25, places: 1, locale: de) == String(format: "%.1f", -3.25).replacingOccurrences(of: ".", with: ","))
+        #expect(OverlayNumberFormat.percent(85, locale: us) == "85%")
+        let french = OverlayNumberFormat.percent(85, locale: fr)
+        #expect(french != "85%" && french.hasPrefix("85") && french.hasSuffix("%"))
+        #expect(OverlayNumberFormat.percent(0, locale: us) == "0%")
+        #expect(OverlayNumberFormat.percent(100, locale: us) == "100%")
+        // English output is exactly what `String(format:)` and "\(n)%" gave.
+        for value in [0, 0.04, 0.05, 1.25, 9.99, 21.5, 1234.5, -3.25] {
+            for places in 0...2 {
+                #expect(OverlayNumberFormat.decimal(value, places: places, locale: us) == String(format: "%.\(places)f", value))
+            }
+        }
+        for value in [0, 7, 50, 85, 100, 125] {
+            #expect(OverlayNumberFormat.percent(value, locale: us) == "\(value)%")
+        }
+        // No grouping separator, whatever the region uses.
+        #expect(OverlayNumberFormat.decimal(1234.5, places: 1, locale: de) == "1234,5")
+        // Turkey writes the sign first.
+        #expect(OverlayNumberFormat.percent(85, locale: Locale(identifier: "tr_TR")) == "%85")
+    }
+
+    @Test("A new weather overlay takes the region's temperature unit")
+    func weatherUnitDefault() {
+        #expect(OverlayTypeDefaults.systemTemperatureDegree(locale: Locale(identifier: "en_US")) == "fahrenheit")
+        #expect(OverlayTypeDefaults.systemTemperatureDegree(locale: Locale(identifier: "fr_FR")) == "celsius")
+        #expect(OverlayTypeDefaults.systemTemperatureDegree(locale: Locale(identifier: "en_GB")) == "celsius")
+        let degree = OverlayTypeDefaults.defaults(for: .weather).settings["degree"]?.asString
+        #expect(degree == OverlayTypeDefaults.systemTemperatureDegree())
+    }
+}

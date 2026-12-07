@@ -98,3 +98,178 @@ struct QueueConfinedTests {
         #expect(seen == [1, 2, 3, 4, 5])
     }
 }
+
+// The suites below cover the other pure, queue-confined rules of the
+// extension that are dual-compiled for tests (from the Magic Window Air
+// port, 2026-11).
+
+@Suite("Wallpaper install completion")
+struct WallpaperInstallRuleTests {
+    @Test("Resize during creation retries a live unattached window after releasing the stale reference")
+    func resizeDuringInstall() {
+        #expect(WallpaperInstallRule.decide(sameWindow: true, expectedGeneration: 0, rendererKey: "A",
+            current: .init(generation: 1, rendererKey: "A")) == .retry)
+    }
+    @Test("Removed, replaced, rekeyed and already-attached windows do not retry")
+    func staleCompletionsAreDiscarded() {
+        #expect(WallpaperInstallRule.decide(sameWindow: true, expectedGeneration: 0, rendererKey: "A", current: nil) == .discard)
+        #expect(WallpaperInstallRule.decide(sameWindow: false, expectedGeneration: 0, rendererKey: "A", current: .init(generation: 0, rendererKey: "A")) == .discard)
+        #expect(WallpaperInstallRule.decide(sameWindow: true, expectedGeneration: 0, rendererKey: "A", current: .init(generation: 1, rendererKey: "B")) == .discard)
+        #expect(WallpaperInstallRule.decide(sameWindow: true, expectedGeneration: 0, rendererKey: "A", current: .init(generation: 1, rendererKey: "A", attachedRendererKey: "A")) == .discard)
+    }
+    @Test("An unchanged window attaches; A to B to A retries without accepting stale geometry")
+    func unchangedAndRoundTrip() {
+        #expect(WallpaperInstallRule.decide(sameWindow: true, expectedGeneration: 0, rendererKey: "A", current: .init(generation: 0, rendererKey: "A")) == .attach)
+        #expect(WallpaperInstallRule.decide(sameWindow: true, expectedGeneration: 0, rendererKey: "A", current: .init(generation: 2, rendererKey: "A")) == .retry)
+    }
+}
+
+@Suite("Video preload replacement")
+struct VideoPreloadTests {
+    @Test("An older load finishing last cannot replace the current time-rule selection")
+    func oldLoadFinishesLast() {
+        var preload = VideoPreload<String>()
+        let day = preload.begin()
+        let night = preload.begin()
+        let acceptedNight = preload.complete("night", generation: night)
+        #expect(acceptedNight)
+        let acceptedDay = preload.complete("day", generation: day)
+        #expect(!acceptedDay)
+        #expect(preload.value == "night")
+    }
+
+    @Test("Changing the rule removes the obsolete buffer before replacement finishes")
+    func replacementClearsBuffer() {
+        var preload = VideoPreload<String>()
+        let day = preload.begin()
+        let acceptedDay = preload.complete("day", generation: day)
+        #expect(acceptedDay)
+        let night = preload.begin()
+        #expect(preload.value == nil)
+        let acceptedNight = preload.complete("night", generation: night)
+        #expect(acceptedNight)
+        #expect(preload.value == "night")
+    }
+
+    @Test("Pipeline teardown rejects outstanding loads even before another load starts")
+    func teardownInvalidatesLoad() {
+        var preload = VideoPreload<String>()
+        let pending = preload.begin()
+        preload.invalidate()
+        let accepted = preload.complete("obsolete", generation: pending)
+        #expect(!accepted)
+        #expect(preload.value == nil)
+    }
+
+    @Test("EOF waits for an outstanding replacement instead of selecting another video")
+    func eofWaitsForReplacement() {
+        var preload = VideoPreload<String>()
+        #expect(preload.needsPreparation)
+        let selected = preload.begin()
+        #expect(!preload.needsPreparation)
+        let accepted = preload.complete("selected", generation: selected)
+        #expect(accepted)
+        #expect(!preload.needsPreparation)
+        preload.invalidate()
+        #expect(preload.needsPreparation)
+    }
+}
+
+@Suite("System sleep pause state")
+struct SystemSleepPauseStateTests {
+    @Test("Cold-start sleep stays paused through dark wakes and clears on host full wake")
+    func hostWakeClearsStrandedSleep() {
+        var state = SystemSleepPauseState(companionAsleep: true)
+        #expect(state.isAsleep)
+        state.update(companionAsleep: true) // Other control writes during dark wake.
+        #expect(state.isAsleep)
+        state.noteHostDidWake() // Companion may have died while asleep.
+        #expect(!state.isAsleep)
+        state.update(companionAsleep: true) // Stale persisted flag cannot re-pause.
+        #expect(!state.isAsleep)
+        state.update(companionAsleep: false)
+        state.update(companionAsleep: true) // Next sleep span must pause again.
+        #expect(state.isAsleep)
+    }
+
+    @Test("Companion wake or restart clears sleep without waiting for a host wake")
+    func companionWakeClearsSleep() {
+        var state = SystemSleepPauseState(companionAsleep: true)
+        state.update(companionAsleep: false)
+        #expect(!state.isAsleep)
+        state.noteHostDidWake()
+        state.update(companionAsleep: true)
+        #expect(state.isAsleep)
+    }
+}
+
+@Suite("Display layer feed owners")
+struct DisplayLayerFeedOwnersTests {
+    final class Token {}
+
+    @Test("The renderer a layer leaves cancels its request only while the layer is still its own")
+    func handover() {
+        let owners = DisplayLayerFeedOwners()
+        let layer = Token(), old = Token(), new = Token()
+        let layerID = ObjectIdentifier(layer), oldID = ObjectIdentifier(old), newID = ObjectIdentifier(new)
+        var stops = 0
+
+        // In order: the old renderer cancels, then the new one claims.
+        owners.claim(layer: layerID, owner: oldID)
+        #expect(owners.release(layer: layerID, owner: oldID) { stops += 1 })
+        owners.claim(layer: layerID, owner: newID)
+        #expect(stops == 1)
+
+        // Out of order: the new one claimed first, so the old one's late cancel is skipped.
+        owners.claim(layer: layerID, owner: oldID)
+        owners.claim(layer: layerID, owner: newID)
+        #expect(!owners.release(layer: layerID, owner: oldID) { stops += 1 })
+        #expect(stops == 1)
+        // The new one can still cancel its own, once.
+        #expect(owners.release(layer: layerID, owner: newID) { stops += 1 })
+        #expect(stops == 2)
+
+        // A layer nobody claimed is the caller's to stop.
+        #expect(owners.release(layer: layerID, owner: oldID) { stops += 1 })
+        #expect(stops == 3)
+    }
+
+    @Test("A renderer stops a layer's request for a while only when no other renderer feeds it, and keeps its claim")
+    func ifOwner() {
+        let owners = DisplayLayerFeedOwners()
+        let layer = Token(), old = Token(), new = Token()
+        let layerID = ObjectIdentifier(layer), oldID = ObjectIdentifier(old), newID = ObjectIdentifier(new)
+        var runs = 0
+
+        // Nobody claimed it: the caller's.
+        #expect(owners.ifOwner(layer: layerID, owner: oldID) { runs += 1 })
+        owners.claim(layer: layerID, owner: oldID)
+        #expect(owners.ifOwner(layer: layerID, owner: oldID) { runs += 1 })
+        #expect(runs == 2)
+        // The claim is kept: another renderer is still refused.
+        #expect(!owners.ifOwner(layer: layerID, owner: newID) { runs += 1 })
+        // Once the layer has moved on, the old renderer is refused.
+        owners.claim(layer: layerID, owner: newID)
+        #expect(!owners.ifOwner(layer: layerID, owner: oldID) { runs += 1 })
+        #expect(runs == 2)
+    }
+
+    @Test("An abandoned renderer gives up its claim without touching the layer, and never another renderer's")
+    func giveUpClaim() {
+        let owners = DisplayLayerFeedOwners()
+        let layer = Token(), old = Token(), new = Token()
+        let layerID = ObjectIdentifier(layer), oldID = ObjectIdentifier(old), newID = ObjectIdentifier(new)
+
+        owners.claim(layer: layerID, owner: oldID)
+        #expect(owners.release(layer: layerID, owner: oldID) {})
+        // The claim is gone: anyone may now stop the layer.
+        var ran = false
+        #expect(owners.ifOwner(layer: layerID, owner: newID) { ran = true })
+        #expect(ran)
+
+        // Giving up after the layer moved on leaves the new claim in place.
+        owners.claim(layer: layerID, owner: newID)
+        #expect(!owners.release(layer: layerID, owner: oldID) {})
+        #expect(!owners.ifOwner(layer: layerID, owner: oldID) {})
+    }
+}

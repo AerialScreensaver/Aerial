@@ -944,29 +944,16 @@ class PlaylistManager {
             return false
         }
 
-        var changed = false
-
-        if let sharedProgress = progress.sharedProgress, var shared = state.sharedPlaylist {
-            if sharedProgress.updatedAt > shared.generatedAt {
-                shared.currentIndex = mergedIndex(sidecar: sharedProgress.currentIndex, playlist: shared, key: "broadcast")
-                shared.playbackTimestamp = sharedProgress.playbackTimestamp
-                state.sharedPlaylist = shared
-                changed = true
-            }
-        }
-
-        for (uuid, screenProgress) in progress.screenProgress {
-            if var playlist = state.screenPlaylists[uuid] {
-                if screenProgress.updatedAt > playlist.generatedAt {
-                    playlist.currentIndex = mergedIndex(sidecar: screenProgress.currentIndex, playlist: playlist, key: uuid)
-                    playlist.playbackTimestamp = screenProgress.playbackTimestamp
-                    state.screenPlaylists[uuid] = playlist
-                    changed = true
-                }
-            }
-        }
-
-        return changed
+        // The one merge the extension's loader uses too. Progress is placed
+        // by the VIDEO it names; the now-playing echo may still move the
+        // index, and the saved time is then kept only for that video.
+        return state.merge(
+            progress,
+            adopting: { [self] index, playlist, scope in
+                mergedIndex(sidecar: index, playlist: playlist, key: scope ?? "broadcast")
+            },
+            note: { debugLog("[Playlist] \($0)") }
+        )
     }
 
     /// The index to adopt from a sidecar merge: the sidecar's, unless the

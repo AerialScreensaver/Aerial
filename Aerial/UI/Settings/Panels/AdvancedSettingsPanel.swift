@@ -18,6 +18,15 @@ struct AdvancedSettingsPanel: View {
     @State private var transitionStyle: WallpaperTransitionStyle = WallpaperControl.shared.currentTransitionStyle
     @State private var transitionDuration: Double = WallpaperControl.shared.currentTransitionDuration
 
+    // Motion smoothing (videos under 240 FPS)
+    @State private var motionSmoothing: Bool = WallpaperControl.shared.currentMotionSmoothing
+    @State private var motionSmoothingMethod: MotionSmoothingMethod = WallpaperControl.shared.currentMotionSmoothingMethod
+    @State private var motionSmoothingOnBattery: Bool = WallpaperControl.shared.currentMotionSmoothingOnBattery
+    @State private var slowdownAtTransitions: Bool = WallpaperControl.shared.currentSlowdownAtTransitions
+    @ObservedObject private var statusMonitor = WallpaperStatusMonitor.shared
+    /// When a smoothing setting was last changed in this panel.
+    @State private var smoothingChangedAt = Date.distantPast
+
     // Audio
     @State private var audioEnabled: Bool = WallpaperControl.shared.currentAudioEnabled
     @State private var audioVolume: Double = WallpaperControl.shared.currentAudioVolume
@@ -31,6 +40,10 @@ struct AdvancedSettingsPanel: View {
     @State private var overlapWorkaround: OverlapWorkaround = PrefsAdvanced.overlapWorkaround
     // Language
     @State private var languagePosition: Int = PoiStringProvider.sharedInstance.getLanguagePosition()
+    /// The override this process launched with: the interface keeps that
+    /// language until Aerial restarts, so a different value shows the hint.
+    @State private var launchLanguageOverride: String = PrefsAdvanced.ciOverrideLanguage
+    @State private var languageOverride: String = PrefsAdvanced.ciOverrideLanguage
 
     // (Popover-bg / invert-colors moved to Settings → Accessibility.)
 
@@ -50,39 +63,63 @@ struct AdvancedSettingsPanel: View {
     ]
 
     private let transitionDurations: [(label: String, seconds: Double)] = [
-        ("1 second", 1.0),
-        ("2 seconds", 2.0),
-        ("4 seconds", 4.0),
-        ("6 seconds", 6.0),
+        (String(localized: "1 second"), 1.0),
+        (String(localized: "2 seconds"), 2.0),
+        (String(localized: "4 seconds"), 4.0),
+        (String(localized: "6 seconds"), 6.0),
     ]
 
+    /// The three smoothing methods as quality levels (stored as `MotionSmoothingMethod`:
+    /// cross-fade, warp, VideoToolbox frame generation), each with its one-line explanation.
+    private let smoothingMethods: [(label: String, menuLabel: String, detail: String, method: MotionSmoothingMethod)] = [
+        ("Good", "Good", "Fastest, recommended on the slowest Macs.", .crossfade),
+        ("Better", "Better (recommended)", "Recommended on Apple silicon Macs. May use about 2 GB of memory with 4K videos.", .warp),
+        ("Best", "Best", "Sharpest quality. May use about 4 GB of memory with 4K videos and stress the GPU.", .frameGeneration),
+    ]
+
+    /// What the running extension reports it is using, when lighter than the quality chosen.
+    private var smoothingFallbackNotice: String? {
+        // Only from a report written after the last change here: the one before it describes
+        // the previous choice, and showed a notice for an instant at every change.
+        guard statusMonitor.isRunning, let status = statusMonitor.status,
+              status.lastSeen > smoothingChangedAt else { return nil }
+        return motionSmoothingMethod.fallbackNotice(inUse: status.smoothingInUse)
+    }
+
+    private func applyMotionSmoothing() {
+        smoothingChangedAt = Date()
+        WallpaperControl.shared.setMotionSmoothing(enabled: motionSmoothing, method: motionSmoothingMethod,
+                                                   onBattery: motionSmoothingOnBattery,
+                                                   atTransitions: slowdownAtTransitions)
+    }
+
     private let onBatteryLabels = [
-        "Keep enabled",
-        "Always disabled",
-        "Disable on low battery",
+        String(localized: "Keep enabled"),
+        String(localized: "Always disabled"),
+        String(localized: "Disable on low battery"),
     ]
 
     private let languages: [(label: String, code: String)] = [
-        ("Preferred language", ""),
-        ("Arabic", "ar"),
-        ("Chinese Simplified", "zh_CN"),
-        ("Chinese Traditional", "zh_TW"),
-        ("Dutch", "nl"),
-        ("English", "en"),
-        ("French", "fr"),
-        ("German", "de"),
-        ("Hebrew", "he"),
-        ("Hungarian", "hu"),
-        ("Italian", "it"),
-        ("Japanese", "ja"),
-        ("Korean", "ko"),
-        ("Polish", "pl"),
-        ("Portuguese", "pt"),
-        ("Portuguese (Brazil)", "pt_BR"),
-        ("Russian", "ru"),
-        ("Spanish", "es"),
-        ("Swedish", "sv"),
-        ("Tagalog", "tl"),
+        (String(localized: "Preferred language"), ""),
+        (String(localized: "Arabic"), "ar"),
+        (String(localized: "Chinese Simplified"), "zh_CN"),
+        (String(localized: "Chinese Traditional"), "zh_TW"),
+        (String(localized: "Dutch"), "nl"),
+        (String(localized: "English"), "en"),
+        (String(localized: "French"), "fr"),
+        (String(localized: "German"), "de"),
+        (String(localized: "Hebrew"), "he"),
+        (String(localized: "Hungarian"), "hu"),
+        (String(localized: "Italian"), "it"),
+        (String(localized: "Japanese"), "ja"),
+        (String(localized: "Korean"), "ko"),
+        (String(localized: "Polish"), "pl"),
+        (String(localized: "Portuguese"), "pt"),
+        (String(localized: "Portuguese (Brazil)"), "pt_BR"),
+        (String(localized: "Russian"), "ru"),
+        (String(localized: "Spanish"), "es"),
+        (String(localized: "Swedish"), "sv"),
+        (String(localized: "Tagalog"), "tl"),
     ]
 
     var body: some View {
@@ -210,6 +247,65 @@ struct AdvancedSettingsPanel: View {
                     Label("Video", systemImage: "film").font(Font.title3.bold()).padding(4)
                 }
 
+                // MARK: - Motion smoothing
+                GroupBox {
+                    VStack(alignment: .leading, spacing: 16) {
+                        Toggle("Smooth motion for videos under 240 FPS", isOn: $motionSmoothing)
+                            .font(.system(size: 14))
+                            .onChange(of: motionSmoothing) { _ in applyMotionSmoothing() }
+
+                        if motionSmoothing {
+                            HStack {
+                                Text("Smoothing quality")
+                                    .font(.system(size: 14))
+                                Spacer()
+                                Picker("", selection: $motionSmoothingMethod) {
+                                    ForEach(smoothingMethods, id: \.method) { option in
+                                        Text(option.menuLabel).tag(option.method)
+                                    }
+                                }
+                                .pickerStyle(.menu)
+                                .frame(width: 220, alignment: .trailing)
+                                .onChange(of: motionSmoothingMethod) { _ in applyMotionSmoothing() }
+                            }
+                            .padding(.leading, 20)
+
+                            VStack(alignment: .leading, spacing: 2) {
+                                ForEach(smoothingMethods, id: \.method) { option in
+                                    Text("\(Text(option.label).bold()): \(option.detail)")
+                                        .font(.system(size: 12))
+                                        .foregroundColor(.secondary)
+                                        .fixedSize(horizontal: false, vertical: true)
+                                }
+                            }
+                            .padding(.leading, 20)
+
+                            if let notice = smoothingFallbackNotice {
+                                Label(notice, systemImage: "exclamationmark.triangle")
+                                    .font(.system(size: 12))
+                                    .foregroundColor(.orange)
+                                    .fixedSize(horizontal: false, vertical: true)
+                                    .padding(.leading, 20)
+                            }
+
+                            Toggle("Slow down at transitions", isOn: $slowdownAtTransitions)
+                                .font(.system(size: 14))
+                                .padding(.leading, 20)
+                                .disabled(transitionStyle == WallpaperTransitionStyle.none)
+                                .onChange(of: slowdownAtTransitions) { _ in applyMotionSmoothing() }
+
+                            Toggle("Keep full-quality smoothing on battery", isOn: $motionSmoothingOnBattery)
+                                .font(.system(size: 14))
+                                .padding(.leading, 20)
+                                .onChange(of: motionSmoothingOnBattery) { _ in applyMotionSmoothing() }
+                        }
+                    }
+                    .frame(maxWidth: .infinity, alignment: .leading)
+                    .padding(12)
+                } label: {
+                    Label("Motion Smoothing", systemImage: "wand.and.stars").font(Font.title3.bold()).padding(4)
+                }
+
                 // MARK: - Audio
                 GroupBox {
                     VStack(alignment: .leading, spacing: 16) {
@@ -225,7 +321,7 @@ struct AdvancedSettingsPanel: View {
                                     Text("Volume")
                                         .font(.system(size: 14))
                                     Spacer()
-                                    Text("\(Int(audioVolume * 100))%")
+                                    Text(OverlayNumberFormat.percent(Int(audioVolume * 100)))
                                         .font(.system(size: 12))
                                         .foregroundColor(.secondary)
                                 }
@@ -337,13 +433,30 @@ struct AdvancedSettingsPanel: View {
                             .frame(width: 220, alignment: .trailing)
                             .onChange(of: languagePosition) { newValue in
                                 let poisp = PoiStringProvider.sharedInstance
-                                PrefsAdvanced.ciOverrideLanguage = poisp.getLanguageStringFromPosition(pos: newValue)
+                                let language = poisp.getLanguageStringFromPosition(pos: newValue)
+                                guard language != PrefsAdvanced.ciOverrideLanguage else { return }
+                                PrefsAdvanced.ciOverrideLanguage = language
+                                languageOverride = language
+                                // Weather text is cached in the old language;
+                                // drop it, then have the extension reload the
+                                // setting and rebuild its overlays (location
+                                // text, weather, dates) in the new one.
+                                WeatherCache.invalidateAll()
+                                WeatherProvider.shared.refreshAll()
+                                WallpaperControl.shared.descriptionsLanguageDidChange()
                             }
                         }
 
                         Text(Aerial.helper.getPreferredLanguage())
                             .font(.system(size: 12))
                             .foregroundColor(.secondary)
+
+                        if languageOverride != launchLanguageOverride {
+                            Label("Video descriptions and overlays switch right away. Quit and reopen Aerial for the interface to change language.", systemImage: "info.circle")
+                                .font(.system(size: 12))
+                                .foregroundColor(.secondary)
+                                .fixedSize(horizontal: false, vertical: true)
+                        }
                     }
                     .frame(maxWidth: .infinity, alignment: .leading)
                     .padding(12)
@@ -419,9 +532,9 @@ struct AdvancedSettingsPanel: View {
     // MARK: - Private Methods
 
     private var formatAlertMessage: String {
-        var msg = "Changing format will delete your downloaded videos. They will be re-downloaded based on your preferences.\n\nYou can also manually redownload videos in Custom Sources."
+        var msg = String(localized: "Changing format will delete your downloaded videos. They will be re-downloaded based on your preferences.\n\nYou can also manually redownload videos in Custom Sources.")
         if VideoFormat(rawValue: pendingFormat)?.isHDR == true {
-            msg += "\n\nHDR formats may have rendering issues on macOS Tahoe. You may need to restart your Mac for HDR videos to display correctly."
+            msg += String(localized: "\n\nHDR formats may have rendering issues on macOS Tahoe. You may need to restart your Mac for HDR videos to display correctly.")
         }
         return msg
     }
@@ -447,10 +560,10 @@ struct AdvancedSettingsPanel: View {
 private extension WallpaperTransitionStyle {
     var displayName: String {
         switch self {
-        case .none: return "None (hard cut)"
-        case .crossfade: return "Crossfade"
-        case .dipToBlack: return "Dip to black"
-        case .zoomFade: return "Zoom dissolve"
+        case .none: return String(localized: "None (hard cut)")
+        case .crossfade: return String(localized: "Crossfade")
+        case .dipToBlack: return String(localized: "Dip to black")
+        case .zoomFade: return String(localized: "Zoom dissolve")
         }
     }
 }

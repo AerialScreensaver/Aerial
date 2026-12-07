@@ -24,7 +24,7 @@ struct SpeedSliderView: View {
         case 40: return "1/3x"
         case 20: return "1/4x"
         case 0: return "1/8x"
-        default: return "\(speed)%"
+        default: return OverlayNumberFormat.percent(speed)
         }
     }
 

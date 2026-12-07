@@ -119,7 +119,7 @@ struct PlaylistSummaryView: View {
         // Single Night section
         sliceSection(
             slice: "night",
-            headerText: "Now",
+            headerText: String(localized: "Now"),
             videos: videosForSlice("night")
         )
     }
@@ -140,7 +140,7 @@ struct PlaylistSummaryView: View {
             HStack(spacing: 6) {
                 Image(systemName: DarkMode.isEnabled() ? "moon.fill" : "sun.max.fill")
                     .font(.system(size: 14))
-                Text("Currently: \(DarkMode.isEnabled() ? "Night" : "Day") videos")
+                Text("Currently: \(sliceName(DarkMode.isEnabled() ? "night" : "day")) videos")
                     .font(.system(size: 13))
             }
             .foregroundColor(.aerial)
@@ -159,12 +159,12 @@ struct PlaylistSummaryView: View {
 
         sliceSection(
             slice: isDark ? "night" : "day",
-            headerText: "Now",
+            headerText: String(localized: "Now"),
             videos: isDark ? nightVideos : dayVideos
         )
         sliceSection(
             slice: isDark ? "day" : "night",
-            headerText: "When appearance changes",
+            headerText: String(localized: "When appearance changes"),
             videos: isDark ? dayVideos : nightVideos
         )
     }
@@ -189,14 +189,14 @@ struct PlaylistSummaryView: View {
             let headerText: String = {
                 if isCurrent {
                     if let td = transitionDate {
-                        return "Now — \(timeRemainingString(until: td)) remaining"
+                        return String(localized: "Now — \(timeRemainingString(until: td)) remaining")
                     }
-                    return "Now"
+                    return String(localized: "Now")
                 }
                 if let start = boundaries[slice] {
                     let fmt = DateFormatter()
                     fmt.dateFormat = DateFormatter.dateFormat(fromTemplate: "j:mm", options: 0, locale: .current)
-                    return "Starts at \(fmt.string(from: start))"
+                    return String(localized: "Starts at \(fmt.string(from: start))")
                 }
                 return ""
             }()
@@ -226,10 +226,10 @@ struct PlaylistSummaryView: View {
                     .font(.system(size: 14))
                 if let td = transitionDate {
                     let next = nextTimeSlice(currentSlice)
-                    Text("Changes to \(next) in \(timeRemainingString(until: td))")
+                    Text("Changes to \(sliceName(next)) in \(timeRemainingString(until: td))")
                         .font(.system(size: 13))
                 } else {
-                    Text("Currently: \(currentSlice.capitalized)")
+                    Text("Currently: \(sliceName(currentSlice))")
                         .font(.system(size: 13))
                 }
             }
@@ -251,6 +251,10 @@ struct PlaylistSummaryView: View {
 
     // MARK: - Time Slice Section
 
+    private func sliceName(_ slice: String) -> String {
+        localizedTimeOfDay(slice)
+    }
+
     private func sliceSection(slice: String, headerText: String, videos: [AerialVideo]) -> some View {
         let columns = [GridItem(.adaptive(minimum: 200, maximum: 200), spacing: 12)]
 
@@ -260,7 +264,7 @@ struct PlaylistSummaryView: View {
                 Image(systemName: timeOfDayIcon(slice))
                     .font(.system(size: 14))
                     .foregroundColor(.secondary)
-                Text(slice.capitalized)
+                Text(sliceName(slice))
                     .font(.system(size: 14, weight: .semibold))
                 if !headerText.isEmpty {
                     Text("  \(headerText)")
@@ -278,14 +282,14 @@ struct PlaylistSummaryView: View {
                         Image(systemName: timeOfDayIcon(slice))
                             .font(.system(size: 24))
                             .foregroundColor(.secondary.opacity(0.5))
-                        Text("No \(slice) videos in playlist")
+                        Text("No \(sliceName(slice)) videos in playlist")
                             .font(.system(size: 13, weight: .medium))
                             .foregroundColor(.secondary)
                         let fallbackSlice = nextTimeSlice(slice)
                         let hasFallback = !videosForSlice(fallbackSlice).isEmpty
                         Text(hasFallback
-                             ? "\(fallbackSlice.capitalized) videos will play as fallback"
-                             : "All playlist videos will play as fallback")
+                             ? String(localized: "\(sliceName(fallbackSlice)) videos will play as fallback")
+                             : String(localized: "All playlist videos will play as fallback"))
                             .font(.system(size: 11))
                             .foregroundColor(.secondary.opacity(0.7))
                     }

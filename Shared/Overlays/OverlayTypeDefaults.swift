@@ -9,6 +9,16 @@ import Foundation
 
 struct OverlayTypeDefaults {
 
+    /// The weather unit the Mac uses: "fahrenheit" or "celsius", from
+    /// System Settings › General › Language & Region › Temperature, which
+    /// follows the region until the user sets it. `UnitTemperature(forLocale:)`
+    /// reads that setting; `Locale.measurementSystem` does not (a US Mac set
+    /// to Celsius still reports the US system). Only the default of a NEW
+    /// weather overlay: stored overlays keep what they have.
+    static func systemTemperatureDegree(locale: Locale = .current) -> String {
+        UnitTemperature(forLocale: locale, usage: .weather) == .fahrenheit ? "fahrenheit" : "celsius"
+    }
+
     static func defaults(for kind: OverlayKind) -> (fontName: String, fontSize: Double, fontWeight: String, settings: [String: AnyCodableValue]) {
         switch kind {
         case .clock:
@@ -50,7 +60,7 @@ struct OverlayTypeDefaults {
                 fontSize: 20,
                 fontWeight: "medium",
                 settings: [
-                    "degree": .string("celsius"),
+                    "degree": .string(systemTemperatureDegree()),
                     "mode": .string("current"),
                     "showHumidity": .bool(true),
                     "showWind": .bool(false),

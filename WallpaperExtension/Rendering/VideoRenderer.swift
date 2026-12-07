@@ -192,12 +192,18 @@ final class VideoRenderer: @unchecked Sendable {
     /// executed by `reassertPlaybackState()` on ANY playing convergence,
     /// which would defeat the wait. Queue-confined.
     private var graceJumpGeneration = 0
+    /// Counts the playlist cuts found over without a jump
+    /// (`deferredCutIsOver`): the removed video left the screen by itself
+    /// before the cut's jump ran. A cut's jump queued before that is
+    /// dropped, or it would replace the listed video that followed and
+    /// skip the entry after. Queue-confined.
+    private var cutsEnded: UInt64 = 0
     private var rampTimer: (any DispatchSourceTimer)?
     /// What the live ramp is doing — a second pause during a rampDown
     /// must let it finish, while a pause during a rampUp/rampRate must
     /// cancel it and ease down from the current rate. `rampTimer != nil`
     /// alone can't tell those apart.
-    private enum RampKind { case up, down, rate }
+    private enum RampKind { case up, down, rate, dip }
     private var activeRampKind: RampKind?
     private var deepPauseTimer: (any DispatchSourceTimer)?
 
@@ -252,8 +258,13 @@ final class VideoRenderer: @unchecked Sendable {
     /// long ramp, so it gets a near-instant change (the historical
     /// DesktopLauncher rule).
     private var adaptiveRampDuration: TimeInterval {
-        currentFrameRate >= 60 ? 3.0 : 0.25
+        if currentFrameRate >= 60 { return 3.0 }
+        // Low-fps video whose gaps are being filled (a cruise is open) can afford a real
+        // ease: the pictures between its frames are made as the rate changes.
+        return cruise != nil || cruiseResumes ? Self.smoothedRampDuration : 0.25
     }
+    /// The ease of low-fps video while motion smoothing fills its gaps: a landing's length.
+    private static let smoothedRampDuration: TimeInterval = 2.0
 
     /// Accessibility: when Reduce Motion is on, every ease becomes an
     /// instant change.
@@ -263,7 +274,13 @@ final class VideoRenderer: @unchecked Sendable {
 
     private var currentReader: AVAssetReader?
     private var currentOutput: AVAssetReaderOutput?
-    private var nextReader: AVAssetReader?
+    /// The pre-buffered next reader behind a generation gate
+    /// (`VideoPreload`, unit tested): every preparation takes a token, and
+    /// an asynchronous load that finishes after a newer preparation began
+    /// (jump over a re-prime, two fast jumps, a rule change) is rejected
+    /// instead of overwriting the newer pick. Queue-confined.
+    private var nextPreload = VideoPreload<AVAssetReader>()
+    private var nextReader: AVAssetReader? { nextPreload.value }
     private var nextOutput: AVAssetReaderOutput?
     /// Track riding alongside `nextReader`/`nextOutput`, adopted at the
     /// swap — the output no longer exposes it now that it may be a
@@ -293,6 +310,132 @@ final class VideoRenderer: @unchecked Sendable {
     /// need a frame exactly then (2026-09-20: "no frame to re-prime —
     /// deep-paused" on every wake, poster decode on a suspect decoder).
     private var lastSample: CMSampleBuffer?
+
+    // MARK: Cross-fade landing (video below 240 fps — see SlowdownCrossfade.swift)
+    //
+    // The landing changes two things only: the timebase's rate (as every ramp does) and what
+    // `presentingImageBuffer()` answers while it runs. Reader, pump, layers and ring are fed
+    // exactly as without it; the pump only reports each frame's time (`noteSourceFrame`).
+
+    /// The landing in progress, nil outside one. The 240 fps landing (`rampDown`) never sets it.
+    private var crossfadeLanding: SlowdownCrossfade.Landing?
+    /// Time, pixel format and picture of the last source frame fed: where whole frames are on
+    /// the timeline, whether the frames can be cross-faded at all, and the first half of the
+    /// next pair offered for anchors. The picture is one `lastSample` holds anyway.
+    private var lastSourceFrame: (pts: CMTime, format: OSType, buffer: CVPixelBuffer)?
+    /// Timeline times where one pass or clip ends and the next begins. A pair across one is
+    /// never cross-faded: its two frames are not neighbours in the content.
+    private var blendCuts: [CMTime] = []
+    /// The landing's stop has been moved onto the real time of the frame it stops on
+    /// (`Landing.retargeted`); done once per landing.
+    private var landingStillConfirmed = false
+    /// Longest wait between two of the landing's timer ticks, for its log line.
+    private var landingLongestTick = 0.0
+    /// When this stretch of playback's pre-load is due, and whether it went ahead
+    /// (`preloadMakerIfDue`).
+    private var preload = SlowdownCrossfade.Preload()
+    /// When this process first made a renderer (the first is made within a second of the
+    /// process starting), for `SlowdownCrossfade.landingTeaches`.
+    private static let processStarted = CACurrentMediaTime()
+    /// Why the last keep-warm estimate that was due was not made, for the log.
+    private var keepWarmSkipped: String?
+    private var makerPreloaded = false
+    /// The feed's average lead over the clock in the stretch of playback before this pause,
+    /// in seconds: how far ahead of a pair its frames arrive for the anchor maker.
+    private var lastFeedLead: Double?
+    /// Makes the cross-fades and answers the on-screen presenter during a landing. Its own
+    /// lock and queue: `presentingImageBuffer()` calls it from the main thread.
+    private let landingPresenter = SlowdownLandingPresenter(anchors: SlowdownAnchorMaker.shared.source,
+                                                            motion: SlowdownWarpMaker.shared.source)
+
+    // MARK: Continuous smoothing (the cruise — see `SlowdownCrossfade.Cruise`)
+
+    /// The cruise open on the presenter, nil when none: what it was opened with, so a
+    /// review that chooses the same again changes nothing. Queue-confined.
+    private var cruise: SlowdownCrossfade.Cruise?
+    /// When the cruise was last reviewed and last logged (`CACurrentMediaTime`).
+    private var cruiseReviewedAt = 0.0
+    private var cruiseLoggedAt = 0.0
+    /// Why no cruise is open, as last logged: said once, not at every review.
+    private var cruiseOffNote: String?
+    /// Renderers whose cruise is using a maker right now, in the whole process: how many
+    /// share its session. Not every display: one that is covered or paused asks for nothing
+    /// (counting it doubled the time an estimate was thought to need, 2026-12-06).
+    private static let helpedCruises = OSAllocatedUnfairLock(initialState: 0)
+    /// Whether this renderer is counted in `helpedCruises`. Queue-confined.
+    private var countedAsHelpedCruise = false
+
+    /// Counts this renderer in or out of the cruises sharing a maker.
+    private func countHelpedCruise(_ helped: Bool) {
+        guard helped != countedAsHelpedCruise else { return }
+        countedAsHelpedCruise = helped
+        Self.helpedCruises.withLock { $0 = max(0, $0 + (helped ? 1 : -1)) }
+    }
+
+    /// How many cruises would share the maker with this renderer's, itself included.
+    private var cruisesSharingMaker: Int {
+        Self.helpedCruises.withLock { $0 } + (countedAsHelpedCruise ? 0 : 1)
+    }
+
+    /// The cruise was closed by a pause and opens again with the resume: the resume's ease is
+    /// as long as if it were open (`adaptiveRampDuration`).
+    private var cruiseResumes = false
+    /// A picture could not be made for this video: no cruise until the video changes.
+    private var cruiseGaveUp = false
+    /// How often the pump reviews the cruise (battery, heat, Low Power Mode, a presenter
+    /// still drawing), and how often a running one logs what it made.
+    private static let cruiseReviewEvery = 2.0
+    private static let cruiseLogEvery = 60.0
+
+    /// Clock time from which the cruise goes by another frame rate: the next video's first
+    /// frame, noted at the swap and acted on when the clock gets there (the outgoing video's
+    /// last frames are still on screen until then). Queue-confined.
+    private var cruiseFrameRateChangeAt: Double?
+
+    // MARK: Slowdown at a cut (see `SlowdownCrossfade.CutDip`)
+
+    /// The dip running now (`activeRampKind == .dip`), and when the clock crossed its cut.
+    private var cutDip: SlowdownCrossfade.CutDip?
+    private var cutDipCrossedAt: Double?
+    /// Fires on the timebase where the next cut's dip begins; made at the first arming.
+    private var cutDipTimer: DispatchSource?
+    /// The cut the timer is armed for, the cut already decided on (dipped, or never to be),
+    /// and the last reason one was skipped, said once.
+    private var cutDipArmedFor: Double?
+    private var cutDipDecidedFor: Double?
+    private var cutDipSkipNote: String?
+
+    /// The stop a landing falls back to when it cannot run or cannot go on.
+    private static let quickStopDuration: TimeInterval = 0.25
+
+    /// Whether a pause on this video lands with the Slowdown for video below 240 fps
+    /// (`SlowdownCrossfade.landsWithSlowdown`).
+    private var usesCrossfadeLanding: Bool {
+        let control = WallpaperControlListener.shared
+        return SlowdownCrossfade.landsWithSlowdown(frameRate: currentFrameRate, enabled: control.currentMotionSmoothing,
+                                                   wallpaperActive: control.currentDesktopWallpaperActive)
+    }
+
+    /// How far ahead of the clock source frames were fed while playing near full speed, since
+    /// the last resume. Logged when the next pause begins, whatever kind of pause, so a run
+    /// with the cross-fade switched off gives the same numbers to compare. A frame fed after
+    /// its time has passed is late: the screen held the one before it too long, then jumped.
+    private struct FeedLead {
+        var frames = 0, late = 0
+        var least = Double.infinity, total = 0.0
+        mutating func note(_ lead: Double) {
+            frames += 1
+            if lead < 0 { late += 1 }
+            least = min(least, lead)
+            total += lead
+        }
+        var summary: String {
+            guard frames > 0 else { return "no frames" }
+            return String(format: "%d frames, %d late, lead least %.0f ms, average %.0f ms",
+                          frames, late, least * 1000, total / Double(frames) * 1000)
+        }
+    }
+    private var feedLead = FeedLead()
 
     /// Feed heartbeat (touched only on `queue`): wall-clock of the last
     /// enqueue + total frames fed. The watchdog uses the former to spot a
@@ -381,6 +524,11 @@ final class VideoRenderer: @unchecked Sendable {
     /// it. Repeats every `replacementInterval` while the read stays
     /// blocked. Installed by the handler.
     var onPumpStalled: ((_ url: URL, _ resumeAt: Double?) -> Void)?
+    /// The clock held for a rebuilt reader's first frames is about to start
+    /// (`releaseFirstFramesHold`): the picture, still until now, will move.
+    /// Called on the renderer queue. Installed by the handler, which wakes
+    /// the presenters that went idle on the still picture.
+    var onFramesExpected: (() -> Void)?
 
     /// Refresh-cap thinning state (touched only on `queue`). High-fps
     /// sources feed more frames than any display can present (240 fps
@@ -636,13 +784,29 @@ final class VideoRenderer: @unchecked Sendable {
     func snapshotIdentity() -> String {
         let name = published.withLockUnchecked { $0.asset.url.lastPathComponent }
         let time = CMTimebaseGetTime(timebase).seconds
-        return "\(name)@\(String(format: "%.1f", time))"
+        // To a hundredth of a second (`SavedPictureRule.identity`): to a
+        // tenth, a picture up to three frames old counted as unchanged.
+        return SavedPictureRule.identity(name: name, position: time)
     }
 
     /// Latched true between detecting end-of-reader and the swap/rebuild
     /// re-registering the feed, so a second already-queued driver callback
     /// can't race into a double swap. Mutated only on `queue`.
     private var feedSuspended = false
+
+    /// Set while a resume waits for its rebuilt reader's first frames, the
+    /// clock stopped (`FirstFramesHold`). Queue-confined.
+    private var firstFramesHold: FirstFramesHold?
+    /// A window joined while paused, so no feed was registered on it
+    /// (`addSubscriber`). The resume registers the feeds. Queue-confined.
+    private var feedPendingResume = false
+    /// A hold for a renderer that has fed nothing yet has been given once:
+    /// at its first window's join, or at the resume that registers a feed
+    /// skipped while paused. `framesEnqueued` counts over the renderer's
+    /// life, so without this a reader that never decodes was held again at
+    /// every such join or resume, keeping the feed watchdog away. Holds for
+    /// a rebuilt reader are not counted. Queue-confined.
+    private var neverFedHoldGiven = false
 
     /// An explicit swap arrived with no pre-buffered next reader (deep
     /// pause nils both readers; back-to-back advances outrun the async
@@ -675,6 +839,16 @@ final class VideoRenderer: @unchecked Sendable {
     /// renderer is asking: only a pass boundary or an explicit advance
     /// may hand the slot to a stashed live entry (see `NextVideoRequest`).
     var nextVideoProvider: ((NextVideoRequest) -> NextVideo?)?
+    /// The pick popped for the next reader that has not played yet. The
+    /// playlist cursor is already ON it, so when the pipeline is rebuilt
+    /// (a deep pause's resume, an error recovery) popping again gave the
+    /// entry AFTER it: one entry skipped per pause over 30 s. Kept here and
+    /// prepared again instead, while it is still what a pop would give
+    /// (`unplayedPickIsCurrent`). Queue-confined.
+    private var unplayedPick: NextVideo?
+    /// Whether a kept pick is still current: listed in the playlist, on
+    /// disk, fits the time-of-day rule. Installed by the handler.
+    var unplayedPickIsCurrent: ((URL) -> Bool)?
     /// Live handoff, for the play-duration cut: is a live entry stashed
     /// for this slot (the provider answered nil because the NEXT entry
     /// needs the other engine)…
@@ -744,6 +918,8 @@ final class VideoRenderer: @unchecked Sendable {
 
     private init(asset: AVURLAsset, videoTrack: AVAssetTrack, frameRate: Float, startAt: Double? = nil,
                  presentation: TrackPresentation, playDuration: Double? = nil) throws {
+        // Read now: a static is made at its first use, and the first landing is too late.
+        _ = Self.processStarted
         self.asset = asset
         self.videoTrack = videoTrack
         self.presentation = presentation
@@ -847,12 +1023,22 @@ final class VideoRenderer: @unchecked Sendable {
     func addSubscriber(_ layer: AVSampleBufferDisplayLayer) {
         queue.async { [weak self] in
             guard let self, isRunning else { return }
+            // A layer is subscribed at most once (attachedRendererKey is
+            // what guarantees it; this is the backstop): a duplicate would
+            // be fed twice and leave a ghost entry behind after a single
+            // removeSubscriber.
+            guard !subscribers.contains(where: { $0 === layer }) else {
+                debugLog("  [Renderer] subscriber already attached (layer \(Self.layerTag(layer))) — ignoring duplicate")
+                return
+            }
             // The layer may arrive from the other engine (live↔file switch,
             // re-key) holding that engine's queued frames. Their PTS mean
             // nothing on this timebase and the layer never asks for more
             // data behind them — the feed starved after 2 frames
             // (2026-11-16). Empty it before slaving it to our timeline.
-            SubscriberLayerHandover.adopt(layer, timebase: self.timebase)
+            // It also claims the layer, so the renderer it leaves does not
+            // cancel the request registered below (`DisplayLayerFeedOwners`).
+            SubscriberLayerHandover.adopt(layer, timebase: self.timebase, owner: self)
             let wasEmpty = subscribers.isEmpty
             subscribers.append(layer)
             subscribedAt[ObjectIdentifier(layer)] = CFAbsoluteTimeGetCurrent()
@@ -883,6 +1069,26 @@ final class VideoRenderer: @unchecked Sendable {
             // and reassert holds it at 0 whenever the last one leaves). A
             // paused renderer with no reader is a deep pause or a resume
             // deferred while idle — the reassert rebuilds it.
+            // The first window of a renderer that has fed nothing yet (a new
+            // one: `start()` runs before any window subscribes, every Screen
+            // Saver start in a new process). Its reader decodes from the
+            // keyframe before the start position: started now, the clock ran
+            // ahead of the first frame and the picture jumped forward
+            // (`FirstFramesHold`). The reassert below then leaves the clock
+            // stopped.
+            if wasEmpty, currentReader != nil, !isPaused, framesEnqueued == 0, firstFramesHold == nil, !neverFedHoldGiven {
+                neverFedHoldGiven = true
+                beginFirstFramesHold()
+                debugLog("  [Renderer] starting once the reader has fed \(FirstFramesHold.framesNeeded) frames, clock held at \(String(format: "%.1f", CMTimebaseGetTime(timebase).seconds))s")
+            }
+            // Joined while paused: no feed is registered below. Set before the
+            // reassert, which may resume a pause put off while there were no
+            // windows: set after it, that resume found no skipped feed and
+            // left this layer without one until the feed watchdog rebuilt
+            // the reader from the video's beginning.
+            if currentReader != nil, isPaused {
+                feedPendingResume = true
+            }
             if wasEmpty, currentReader != nil || isPaused {
                 reassertPlaybackState(context: "subscriber+1")
             } else if wasEmpty, currentReader == nil, wdAttempt > 0, watchdogRecreateTimer == nil {
@@ -907,15 +1113,24 @@ final class VideoRenderer: @unchecked Sendable {
             // to its replacement — leave the layer's (new) feed alone.
             guard !isAbandoned else {
                 subscribers.removeAll { $0 === layer }
+                // Only our claim goes, if it is still ours.
+                DisplayLayerFeedOwners.shared.release(layer: ObjectIdentifier(layer), owner: ObjectIdentifier(self)) {}
                 return
             }
-            layer.sampleBufferRenderer.stopRequestingMediaData()
             subscribers.removeAll { $0 === layer }
             // Leave nothing of ours on the layer: in-flight frames wait on
             // this timebase, which is held at rate 0 once the last
             // subscriber leaves — the next engine's frames queued behind
             // them forever (2026-11-15: 154 GiB of live frames).
-            SubscriberLayerHandover.release(layer, from: timebase)
+            // Not if another renderer has taken the layer already: this
+            // runs on our queue, its join on its own, and a cancel or a
+            // flush landing second would end its feed or drop its frames.
+            let released = SubscriberLayerHandover.release(layer, from: timebase, owner: self) {
+                layer.sampleBufferRenderer.stopRequestingMediaData()
+            }
+            if !released {
+                debugLog("  [Renderer] layer \(Self.layerTag(layer)) already feeds from another renderer — its request left alone")
+            }
             layerRevivals.removeValue(forKey: ObjectIdentifier(layer))
             consecutiveSkips.removeValue(forKey: ObjectIdentifier(layer))
             totalSkips.removeValue(forKey: ObjectIdentifier(layer))
@@ -1033,7 +1248,8 @@ final class VideoRenderer: @unchecked Sendable {
         // the blocked read — nothing to wait for.
         guard !isAbandoned else { return }
         cancelDeepPauseTimer()
-        cancelRamp()
+        // Timer only from here, outside the queue; the landing is ended in the queued body.
+        cancelRamp(endingLanding: false)
         cancelWatchdogRecreateTimer()
         let finished: Void? = BoundedSync.run(on: queue, timeout: .seconds(5)) { [self] in
             teardownOnQueue()
@@ -1072,18 +1288,39 @@ final class VideoRenderer: @unchecked Sendable {
     /// cancelled, so never against a read in flight.
     private func teardownOnQueue() {
         isRunning = false
+        firstFramesHold = nil
+        endCrossfadeLanding()
+        endCruise("stopped")
+        // Also what a pause had kept on record.
+        noteSmoothingInUse(nil)
+        if let timer = cutDipTimer {
+            CMTimebaseRemoveTimerDispatchSource(timebase, timerSource: timer)
+            timer.cancel()
+            cutDipTimer = nil
+        }
+        landingPresenter.releaseMaker()
         deepPauseResumePosition = .zero
         audio?.teardown()
         transition.teardown()
         if isAbandoned {
             // The layers were migrated to the replacement renderer long
             // ago; stopping their media requests here would kill ITS feed.
+            // Only our claims go, where they are still ours.
+            for layer in subscribers {
+                DisplayLayerFeedOwners.shared.release(layer: ObjectIdentifier(layer), owner: ObjectIdentifier(self)) {}
+            }
             subscribers.removeAll()
         } else {
             stopFeedingAll()
+            // The claims go with the renderer; one taken by another renderer
+            // since is left to it.
+            for layer in subscribers {
+                DisplayLayerFeedOwners.shared.release(layer: ObjectIdentifier(layer), owner: ObjectIdentifier(self)) {}
+            }
         }
         currentReader?.cancelReading()
         nextReader?.cancelReading()
+        nextPreload.invalidate()
         publish()
     }
 
@@ -1174,11 +1411,24 @@ final class VideoRenderer: @unchecked Sendable {
         }
         if effectivePaused {
             guard !isPaused else { return }
+            if firstFramesHold != nil {
+                // The clock never started: the landing below finds it
+                // stopped and stops at once. The hold stays: dropped, a
+                // resume soon after found the reader there, skipped the hold
+                // and started the clock with the frames still not in. Its
+                // release while paused only ends it.
+                debugLog("  [Renderer] paused while waiting for the rebuilt reader's first frames — the clock never started, still waiting")
+            }
             // Display-asleep pauses (and Reduce Motion) land instantly —
             // everything else eases to a stop over the fps-adjusted
             // slowdown (the historical DesktopLauncher behavior).
             if !pauseReasons.isDisjoint(with: .forced) || reduceMotion {
                 cancelRamp()
+                // A display asleep shows nothing; Reduce Motion's stop keeps the picture it
+                // stopped on, between two frames or not.
+                if !pauseReasons.isDisjoint(with: .forced) { endCruise("paused") }
+                landingPresenter.releaseMaker()
+                makerPreloaded = false
                 isPaused = true
                 CMTimebaseSetRate(timebase, rate: 0.0)
                 scheduleDeepPause()
@@ -1193,9 +1443,34 @@ final class VideoRenderer: @unchecked Sendable {
             // A live rampUp/rampRate loses to the pause: ease down from
             // wherever the rate is right now.
             cancelRamp()
+            if usesCrossfadeLanding {
+                let warm = landingPresenter.takeWarmStats()
+                var kept = warm.count > 0 ? "; warp kept warm \(warm.count)×, slowest \(String(format: "%.0f", warm.slowest * 1000)) ms" : ""
+                // Why not, the last time one was due: on battery or blocked.
+                if let keepWarmSkipped { kept += "; warp not kept warm (\(keepWarmSkipped))" }
+                keepWarmSkipped = nil
+                debugLog("  [Renderer] feed while playing: \(feedLead.summary)\(kept)")
+            }
+            lastFeedLead = feedLead.frames > 0 ? feedLead.total / Double(feedLead.frames) : nil
+            feedLead = FeedLead()
+            preload.reset()
+            makerPreloaded = cruise.map { $0.help != .crossfade } ?? false
+            // Video below 240 fps with motion smoothing on: the cross-fade landing when it
+            // can run, and otherwise the ramp it has always had.
+            if usesCrossfadeLanding, beginCrossfadeLanding(context: context) {
+                return
+            }
+            // No landing: a pre-loaded maker has nothing to wait for.
+            landingPresenter.releaseMaker()
             debugLog("  [Renderer] pausing (ramp \(String(format: "%.2f", adaptiveRampDuration))s) [\(pauseReasons.summary)] \(context)")
             rampDown(duration: adaptiveRampDuration)
         } else {
+            // A deferred cut's jump rebuilds the next reader itself. The
+            // recreate below must not queue a preparation behind it: that
+            // one began a newer generation, the jump's rebuild was dropped
+            // as stale, the removed video played to its end and the new
+            // playlist's current entry was skipped.
+            let deferredJump = pendingPlaylistJump
             if pendingPlaylistJump {
                 // A playlist cut was deferred while paused — run it now
                 // that we're converging to playing. jumpNow()'s async
@@ -1203,7 +1478,7 @@ final class VideoRenderer: @unchecked Sendable {
                 // a deep-pause resume has already recreated its readers.
                 pendingPlaylistJump = false
                 debugLog("  [Renderer] executing deferred playlist jump on resume")
-                jumpNow()
+                jumpNow(forCut: true)
             }
             if activeRampKind == .down {
                 // Resumed mid-slowdown — abort the deceleration and
@@ -1221,11 +1496,45 @@ final class VideoRenderer: @unchecked Sendable {
                     return
                 }
                 isPaused = false
+                feedLead = FeedLead()
+                preload.reset()
+                makerPreloaded = cruise.map { $0.help != .crossfade } ?? false
+                // Open before the clock moves: at the start of a resume the next frame may
+                // not be fed for a second, and the ease would begin on bare frames.
+                if let last = lastSourceFrame, SlowdownCrossfade.applies(frameRate: currentFrameRate) {
+                    reviewCruise(sample: last.buffer, now: CACurrentMediaTime(), force: true)
+                } else {
+                    cruiseReviewedAt = 0
+                }
                 cancelDeepPauseTimer()
                 if currentReader == nil {
-                    recreatePlayback()
+                    recreatePlayback(preparingNext: !deferredJump)
+                    if currentReader != nil { beginFirstFramesHold() }
+                } else if feedPendingResume {
+                    // A window joined while paused, so no feed was registered
+                    // on it. Feed now, and hold the clock if nothing has been
+                    // decoded yet, as a rebuilt reader does: it ran with no
+                    // frames until the feed watchdog rebuilt the reader. Only
+                    // for a feed skipped this way: on `framesEnqueued == 0`
+                    // alone, a reader that never decodes was held again at
+                    // every resume, keeping the watchdog away.
+                    startFeeding()
+                    if framesEnqueued == 0, firstFramesHold == nil, !neverFedHoldGiven {
+                        neverFedHoldGiven = true
+                        beginFirstFramesHold()
+                    }
                 }
+                // Also a hold left from before a pause that came first: its
+                // reader has still not fed its frames.
                 let deferred = pauseReasons.isEmpty ? "" : " (deferred: \(pauseReasons.summary))"
+                if firstFramesHold != nil {
+                    // Started now, the clock ran on while the reader got
+                    // going, and the picture jumped forward to it when the
+                    // frames came (`FirstFramesHold`).
+                    CMTimebaseSetRate(timebase, rate: 0)
+                    debugLog("  [Renderer] resuming once the rebuilt reader has fed \(FirstFramesHold.framesNeeded) frames, clock held at \(String(format: "%.1f", CMTimebaseGetTime(timebase).seconds))s \(context)\(deferred)")
+                    return
+                }
                 if !reduceMotion, rampTimer == nil {
                     // Every resume eases up (the old occlusion
                     // resumeAndRampUp behavior — symmetric with the
@@ -1242,6 +1551,9 @@ final class VideoRenderer: @unchecked Sendable {
             if currentReader == nil, wdAttempt > 0, watchdogRecreateTimer == nil {
                 scheduleWatchdogRecreate(after: 0)
             }
+            // The clock starts when the rebuilt reader's first frames are in
+            // (`releaseFirstFramesHold`), not on a rate change meanwhile.
+            guard firstFramesHold == nil else { return }
             if rampTimer == nil {
                 if subscribers.isEmpty {
                     // Invariant: no subscribers ⇒ physical rate 0. The
@@ -1265,6 +1577,7 @@ final class VideoRenderer: @unchecked Sendable {
                     }
                 }
             }
+            armCutDip()
         }
     }
 
@@ -1378,6 +1691,10 @@ final class VideoRenderer: @unchecked Sendable {
         let rate: Double
         let pauseReasons: PauseReasons
         let saverActive: Bool
+        /// The renderer already names the NEXT video and its position
+        /// there is not yet positive: the cut is a moment away
+        /// (`SavedPictureRule.isBeforeCut`). `position` is clamped to 0.
+        var beforeCut = false
     }
 
     /// Mirror read + thread-safe timebase reads — never waits on the
@@ -1385,12 +1702,14 @@ final class VideoRenderer: @unchecked Sendable {
     /// the control-notification observer).
     func statusSnapshot() -> StatusSnapshot {
         let p = published.withLockUnchecked { $0 }
+        let raw = CMTimeSubtract(CMTimebaseGetTime(timebase), p.ptsOffset).seconds
         return StatusSnapshot(
             assetURL: p.asset.url,
-            position: max(0, CMTimeSubtract(CMTimebaseGetTime(timebase), p.ptsOffset).seconds),
+            position: max(0, raw),
             rate: Double(CMTimebaseGetRate(timebase)),
             pauseReasons: p.pauseReasons,
-            saverActive: p.saverActive
+            saverActive: p.saverActive,
+            beforeCut: SavedPictureRule.isBeforeCut(rawPosition: raw)
         )
     }
 
@@ -1490,7 +1809,12 @@ final class VideoRenderer: @unchecked Sendable {
     /// force then.
     func reprimeNextVideo() {
         queue.async { [weak self] in
-            guard let self, isRunning, !loopCurrentVideo, currentReader != nil else { return }
+            guard let self, isRunning else { return }
+            // The rule changed: a pick kept from before it is not reused,
+            // whatever state the pipeline is in (a deep-paused renderer
+            // pops afresh at its resume).
+            unplayedPick = nil
+            guard !loopCurrentVideo, currentReader != nil else { return }
             debugLog("  [Renderer] reprimeNextVideo() — re-picking the buffered next")
             prepareNextReaderOnQueue(request: .reprime)
         }
@@ -1533,9 +1857,15 @@ final class VideoRenderer: @unchecked Sendable {
             pendingPlaylistJump = false
             graceJumpGeneration &+= 1
             debugLog("  [Renderer] regressNow() invoked")
-            let pick = previousVideoProvider?()
-            if let pick { nextPlayDuration = pick.playDuration }
-            guard let pick, pick.url != asset.url else {
+            // Nothing to go back to (or a live entry, which switches engines
+            // itself): leave the screen alone. Falling through to the
+            // buffered swap showed the NEXT video for a press of Previous.
+            guard let pick = previousVideoProvider?() else { return }
+            nextPlayDuration = pick.playDuration
+            // Same rule as a jump: the video already playing (a playlist of
+            // one) restarts from the buffer only when the buffer holds it.
+            let buffered = (nextReader?.asset as? AVURLAsset)?.url
+            guard PlaybackMath.jumpAction(pick: pick.url, playing: asset.url, buffered: buffered) == .rebuild else {
                 transition.performImmediateTransition(subscribers: transitionTargets()) { [weak self] in
                     guard let self, isRunning else { return }
                     swapToNextReader(flushDisplayBuffer: true)
@@ -1552,25 +1882,84 @@ final class VideoRenderer: @unchecked Sendable {
     /// reader from `nextVideoProvider`, so the seeked video shows on the
     /// FIRST call instead of one jump late.
     func jumpNow() {
+        jumpNow(forCut: false, cutsEndedWhenQueued: 0)
+    }
+
+    /// A cut's jump (the grace timer, a paused wallpaper's resume). Both
+    /// call this on `queue`. The block below runs later, and by then the
+    /// removed video may have left the screen by itself: the jump would
+    /// replace the listed video that followed it and skip the entry after.
+    private func jumpNow(forCut: Bool) {
+        jumpNow(forCut: forCut, cutsEndedWhenQueued: cutsEnded)
+    }
+
+    private func jumpNow(forCut: Bool, cutsEndedWhenQueued: UInt64) {
         queue.async { [weak self] in
             guard let self, isRunning else { return }
+            if forCut, cutsEnded != cutsEndedWhenQueued {
+                debugLog("  [Renderer] playlist cut dropped — it ended before its jump ran")
+                return
+            }
             pendingPlaylistJump = false
             graceJumpGeneration &+= 1
             debugLog("  [Renderer] jumpNow() invoked")
-            let pick = nextVideoProvider?(.explicit)
+            let cutsEndedBeforePop = cutsEnded
+            // `.jump`: the only pop that may use the scope's waiting jump
+            // entry, or end its waiting cut.
+            let pick = nextVideoProvider?(.jump)
+            if forCut, cutsEnded != cutsEndedBeforePop {
+                // This very pop found the cut over: the screen already shows
+                // a listed video. Leave it; what was popped is its next.
+                debugLog("  [Renderer] playlist cut dropped — the video on screen is in the playlist; its pick is kept to follow")
+                if let pick {
+                    // With a next reader ready or on its way (the video
+                    // that was already due), that one plays first and this
+                    // follows it; with none, this is prepared as the next.
+                    unplayedPick = PlaybackMath.isUnplayed(pick: pick.url, playing: asset.url) ? pick : nil
+                    if nextPreload.needsPreparation { prepareNextReaderOnQueue(request: .reprime) }
+                }
+                return
+            }
             // The picked entry's budget applies even for the same file (a
             // duplicate entry with its own duration, or a re-jump to the
             // current one, which restarts the window at the flush).
             if let pick { nextPlayDuration = pick.playDuration }
-            guard let pick, pick.url != asset.url else {
+            // The entry jumped to is a live feed: the provider stashed it
+            // and answered nil. Hand the slot over now; swapping to the
+            // buffered file first showed a stale video until the feed
+            // started.
+            if pick == nil, triggerPendingEngineSwitch?() == true {
+                debugLog("  [Renderer] jump lands on a live entry — switching engines now")
+                return
+            }
+            let buffered = (nextReader?.asset as? AVURLAsset)?.url
+            guard let pick, PlaybackMath.jumpAction(pick: pick.url, playing: asset.url, buffered: buffered) == .rebuild else {
                 transition.performImmediateTransition(subscribers: transitionTargets()) { [weak self] in
                     guard let self, isRunning else { return }
                     swapToNextReader(flushDisplayBuffer: true)
                 }
                 return
             }
+            if pick.url == asset.url {
+                // The buffered reader holds the next entry: swapping to it
+                // would play that instead of the video asked for.
+                debugLog("  [Renderer] jump to the video already playing — restarting it")
+            }
             rebuildAndSwap(to: pick.url)
         }
+    }
+
+    /// The playlist cut waiting on this renderer is over: the last pop
+    /// found the video on screen listed in the playlist (it swapped in by
+    /// itself). Drop the deferred jump and the grace window. Called on
+    /// `queue`, from inside the provider.
+    func deferredCutIsOver() {
+        cutsEnded &+= 1
+        graceJumpGeneration &+= 1
+        if pendingPlaylistJump {
+            pendingPlaylistJump = false
+        }
+        debugLog("  [Renderer] playlist cut is over — the video on screen is in the playlist")
     }
 
     /// Playlist-changed cut: like `jumpNow()`, but while the pause intent
@@ -1607,7 +1996,7 @@ final class VideoRenderer: @unchecked Sendable {
                         return
                     }
                     debugLog("  [Renderer] executing playlist cut after grace window")
-                    jumpNow()
+                    jumpNow(forCut: true)
                 }
                 return
             }
@@ -1636,25 +2025,41 @@ final class VideoRenderer: @unchecked Sendable {
     /// *now*, unlike `advanceNow()` which swaps whatever was already buffered.
     /// Must be called on `queue`.
     private func rebuildAndSwap(to url: URL) {
-        nextReader?.cancelReading()
-        nextReader = nil
-        nextOutput = nil
+        // An explicit navigation replaces whatever was waiting to play.
+        unplayedPick = nil
+        let generation = beginNextPreparation()
         let newAsset = AVURLAsset(url: url)
         let rotationFor = rotationOverrideProvider
         Task.detached { @Sendable [weak self] in
             guard let self else { return }
             guard let track = try? await newAsset.loadTracks(withMediaType: .video).first else {
                 debugLog("  [Renderer] rebuildAndSwap: no video track in \(url.lastPathComponent)")
+                queue.async { [weak self] in
+                    guard let self, isRunning else { return }
+                    // The preparation must end one way or the other: a
+                    // natural EOF may be waiting on it (swapToNextReader's
+                    // deferred path). Complete with the current clip; a
+                    // stale failure is ignored by the generation check.
+                    installNextReader(asset: asset, track: videoTrack, frameRate: currentFrameRate,
+                                      presentation: presentation, generation: generation)
+                }
                 return
             }
             nonisolated(unsafe) let loadedTrack = track
             let fps = (try? await loadedTrack.load(.nominalFrameRate)) ?? 30
             let nextPres = await Self.loadPresentation(track: loadedTrack, extraRotation: rotationFor?(url) ?? 0)
             queue.async { [weak self] in
-                guard let self, isRunning else { return }
-                installNextReader(asset: newAsset, track: loadedTrack, frameRate: fps, presentation: nextPres)
+                guard let self, isRunning, nextPreload.isCurrent(generation) else { return }
+                // A waiting natural EOF must not consume this manual jump
+                // before its immediate transition gets to perform the swap.
+                pendingSwapWhenPrepared = false
+                guard installNextReader(asset: newAsset, track: loadedTrack, frameRate: fps,
+                                        presentation: nextPres, generation: generation) else { return }
                 transition.performImmediateTransition(subscribers: transitionTargets()) { [weak self] in
-                    guard let self, isRunning else { return }
+                    // Superseded meanwhile (a newer jump began, or EOF
+                    // already swapped this reader in): that path owns the
+                    // cut — swapping again would skip an entry.
+                    guard let self, isRunning, nextPreload.isCurrent(generation) else { return }
                     swapToNextReader(flushDisplayBuffer: true)
                 }
             }
@@ -1761,10 +2166,750 @@ final class VideoRenderer: @unchecked Sendable {
         timer.resume()
     }
 
-    private func cancelRamp() {
+    // MARK: - First frames after a rebuilt reader
+
+    /// Holds the clock until the reader just rebuilt has fed its first
+    /// frames, or for `FirstFramesHold.cap` at most. Renderer queue only.
+    private func beginFirstFramesHold() {
+        let hold = FirstFramesHold(began: CACurrentMediaTime())
+        firstFramesHold = hold
+        queue.asyncAfter(deadline: .now() + FirstFramesHold.cap) { [weak self] in
+            guard let self, isRunning, let current = firstFramesHold, current.began == hold.began else { return }
+            releaseFirstFramesHold(.expired(afterSeconds: CACurrentMediaTime() - current.began, frames: current.framesFed))
+        }
+    }
+
+    /// A frame the pump fed while the clock is held. The clock is started
+    /// outside the pump, on the queue. Returns whether that start was
+    /// queued: the pump then yields (`FirstFramesHold.yieldsAfter`), or its
+    /// next read, which may block, keeps the start waiting behind it.
+    private func noteFirstFramesFed() -> Bool {
+        guard var hold = firstFramesHold else { return false }
+        let verdict = hold.frameFed(now: CACurrentMediaTime())
+        firstFramesHold = hold
+        startClockAfterPump(verdict, began: hold.began)
+        return FirstFramesHold.yieldsAfter(verdict)
+    }
+
+    /// Before each read while the clock is held. Once a start is queued,
+    /// by this pump or another layer's, the pump yields without reading
+    /// (`FirstFramesHold.mayRead`). Past the cap the clock is started now:
+    /// its timer (`beginFirstFramesHold`) runs on this queue, behind the
+    /// pump, so a pass of slow reads kept it waiting. Returns whether the
+    /// pump yields. A read still blocked inside AVFoundation cannot be cut
+    /// short from here, and nothing cancels it from outside either: past
+    /// `PumpWatchdogPolicy`'s threshold the handler replaces this renderer
+    /// and abandons it, and the replacement resumes at the held position
+    /// and takes its own hold.
+    private func firstFramesDeadlinePassed() -> Bool {
+        guard let hold = firstFramesHold else { return false }
+        let now = CACurrentMediaTime()
+        if hold.mayRead(now: now) { return false }
+        if hold.startQueued == nil {
+            startClockAfterPump(hold.check(now: now), began: hold.began)
+        }
+        return true
+    }
+
+    /// The pump left its loop with the layer full while the clock is held.
+    private func noteFirstFramesQueueFull() {
+        guard let hold = firstFramesHold else { return }
+        startClockAfterPump(hold.queueFull(now: CACurrentMediaTime()), began: hold.began)
+    }
+
+    private func startClockAfterPump(_ verdict: FirstFramesHold.Verdict, began: Double) {
+        guard verdict != .hold else { return }
+        if firstFramesHold?.began == began { firstFramesHold?.noteStartQueued(verdict) }
+        queue.async { [weak self] in
+            guard let self, isRunning, firstFramesHold?.began == began else { return }
+            releaseFirstFramesHold(verdict)
+        }
+    }
+
+    /// Starts the clock the hold kept stopped, easing up as every resume
+    /// does. Renderer queue only.
+    private func releaseFirstFramesHold(_ verdict: FirstFramesHold.Verdict) {
+        guard firstFramesHold != nil else { return }
+        switch verdict {
+        case .hold:
+            return
+        case .release(let seconds, let frames):
+            debugLog("  [Renderer] first frames in: the rebuilt reader fed \(frames) in \(String(format: "%.0f", seconds * 1000)) ms — starting the clock")
+        case .expired(let seconds, let frames):
+            debugLog("⚠️ [Renderer] first frames late: the rebuilt reader fed \(frames) in \(String(format: "%.1f", seconds)) s — starting the clock anyway")
+        }
+        firstFramesHold = nil
+        // The picture stood still during the hold: a presenter may have
+        // gone idle on it.
+        onFramesExpected?()
+        if !isPaused, !effectivePaused, !subscribers.isEmpty, rampTimer == nil, !reduceMotion {
+            debugLog("  [Renderer] resuming (ramp \(String(format: "%.2f", adaptiveRampDuration))s) first-frames")
+            rampUp(duration: adaptiveRampDuration)
+            publish()
+        } else {
+            // Paused since, no window, a ramp under way or Reduce Motion: the
+            // usual convergence decides, so nothing is left waiting on a hold
+            // that has gone.
+            reassertPlaybackState(context: "first-frames")
+        }
+    }
+
+    private func cancelRamp(endingLanding: Bool = true) {
         rampTimer?.cancel()
         rampTimer = nil
         activeRampKind = nil
+        if cutDip != nil {
+            // Cut short (a pause, the screen saver): it may be joined again before its cut.
+            cutDip = nil
+            cutDipCrossedAt = nil
+            cutDipDecidedFor = nil
+        }
+        if endingLanding { endCrossfadeLanding() }
+    }
+
+    // MARK: - Cross-fade landing
+
+    /// The Slowdown landing for video below 240 fps (ported from Magic Window Air): an
+    /// ease-out to a stop on a whole source frame, and while it runs the on-screen presenter is given a cross-fade of the frame on screen
+    /// and the next one (`presentingImageBuffer`). Nothing about feeding changes.
+    ///
+    /// Returns false when it cannot run, and the caller makes the quick stop low-fps video has
+    /// always had: nothing fed yet, clock stopped or barely moving, a pixel format the blender
+    /// does not know, or no presenter asking for frames (a window that shows its display layer
+    /// directly would get the long ramp with nothing between the frames).
+    ///
+    /// The clock is steered to stop exactly on a source frame: stopping between two would
+    /// leave a blend of them as the still. So the rate comes from where the clock is on each
+    /// tick (`Landing.step`), not from a step count.
+    private func beginCrossfadeLanding(context: String) -> Bool {
+        guard !isPaused, let anchor = lastSourceFrame, anchor.pts.isNumeric, currentFrameRate > 1 else { return false }
+        guard SlowdownFrameBlender.outputFormat(for: anchor.format) != nil else {
+            debugLog("  [Renderer] cross-fade landing unavailable: pixel format \(String(format: "%08x", anchor.format)) — quick stop")
+            return false
+        }
+        guard CACurrentMediaTime() - landingPresenter.lastAsked < 1.5 else {
+            debugLog("  [Renderer] cross-fade landing unavailable: no presenter is drawing this video — quick stop")
+            return false
+        }
+        let frameDuration = 1.0 / Double(currentFrameRate)
+        let tuning = WallpaperControlListener.shared.currentSmoothingTuning
+        let clock = CMTimebaseGetTime(timebase).seconds, rate = Double(CMTimebaseGetRate(timebase))
+        func plan(power: Double) -> SlowdownCrossfade.Landing? {
+            SlowdownCrossfade.Landing.plan(
+                now: clock, rate: rate, nominalDuration: tuning.duration,
+                anchor: anchor.pts.seconds, frameDuration: frameDuration,
+                power: power, maxSteps: tuning.maxSteps, anchorPairs: tuning.anchorPairs)
+        }
+        // At the slowest wallpaper speeds one frame takes longer than the shaped landing may
+        // (0.05× on 30 fps video: 0.67 s of clock a frame). A straight ease-out reaches the
+        // next frame in two thirds of the time, so it is tried before giving up.
+        guard var landing = plan(power: tuning.power) ?? plan(power: 1) else { return false }
+        // Frames already fed: at the wallpaper's own speed the stop is among them.
+        landingStillConfirmed = false
+        let ahead = transition.inflightSamples()
+        for sample in ahead where !landingStillConfirmed {
+            let pts = CMSampleBufferGetPresentationTimeStamp(sample)
+            if pts.isNumeric, let moved = landing.retargeted(toFrameAt: pts.seconds, frameDuration: frameDuration) {
+                landing = moved
+                landingStillConfirmed = true
+            }
+        }
+        // What fills the gaps besides cross-fading: the warp, on as much of the landing as this
+        // Mac can keep up with, or the older anchor pictures on its last pairs.
+        let help: (anchorPairs: Int, note: String)
+        switch tuning.method {
+        case .warp:
+            let warp = chooseWarp(for: landing, forcedLevel: tuning.warpLevel, sample: anchor.buffer, frameDuration: frameDuration)
+            landing.warpFromSeconds = warp.fromSeconds
+            help = (0, warp.note)
+        case .anchors:
+            let anchors = chooseAnchorPairs(for: landing, cap: tuning.anchorPairs, sample: anchor.buffer,
+                                            frameDuration: frameDuration)
+            if anchors.pairs > 0 {
+                help = (anchors.pairs, anchors.note)
+            } else {
+                // No pair's pictures would be ready in time (or none are allowed): the warp,
+                // which is the next best, not a bare cross-fade.
+                let warp = chooseWarp(for: landing, forcedLevel: tuning.warpLevel, sample: anchor.buffer, frameDuration: frameDuration)
+                landing.warpFromSeconds = warp.fromSeconds
+                help = (0, "\(anchors.note); \(warp.note)")
+            }
+        case .crossfade:
+            help = (0, "cross-fade only")
+        }
+        landing.anchorPairs = help.anchorPairs
+        crossfadeLanding = landing
+        landingLongestTick = 0
+        landingPresenter.begin(landing, frameDuration: frameDuration, refresh: displayRefreshCap,
+                               cuts: blendCuts.map(\.seconds), sample: anchor.buffer,
+                               startUpGrace: SlowdownCrossfade.startUpGrace,
+                               processAge: CACurrentMediaTime() - Self.processStarted,
+                               firstInProcess: SlowdownCrossfade.processFirstLanding.isFirst(now: CACurrentMediaTime()))
+        // And the pairs among them: the pump only reports frames it feeds from now on.
+        var earlier = transition.bracketingSamples().current
+        for sample in ahead {
+            if let earlier { offerLandingPair(earlier, sample) }
+            earlier = sample
+        }
+        debugLog("  [Renderer] pausing (cross-fade landing \(String(format: "%.2f", landing.duration))s, still at tb=\(String(format: "%.3f", landing.stillFrame))s, format \(String(format: "%08x", anchor.format)), shape \(String(format: "%.2fs, power %.1f, %d positions", tuning.duration, landing.power, tuning.maxSteps)); \(help.note)) [\(pauseReasons.summary)] \(context)")
+
+        let started = CACurrentMediaTime()
+        var lastTick = started
+        let timer = DispatchSource.makeTimerSource(queue: queue)
+        timer.schedule(deadline: .now() + Self.rampStepInterval, repeating: Self.rampStepInterval)
+        timer.setEventHandler { [weak self] in
+            guard let self, self.isRunning, let landing = self.crossfadeLanding else {
+                timer.cancel()
+                return
+            }
+            let tick = CACurrentMediaTime()
+            self.landingLongestTick = max(self.landingLongestTick, tick - lastTick)
+            lastTick = tick
+            if self.landingPresenter.hasFailed {
+                self.abandonCrossfadeLanding("a frame would not blend")
+                return
+            }
+            let step = landing.step(clock: CMTimebaseGetTime(self.timebase).seconds,
+                                    elapsed: tick - started,
+                                    tick: Self.rampStepInterval,
+                                    ceiling: Double(CMTimebaseGetRate(self.timebase)))
+            switch step {
+            case .run(let rate):
+                CMTimebaseSetRate(self.timebase, rate: rate)
+            case .land:
+                CMTimebaseSetRate(self.timebase, rate: 0.0)
+                timer.cancel()
+                self.rampTimer = nil
+                self.activeRampKind = nil
+                self.isPaused = true
+                let off = CMTimebaseGetTime(self.timebase).seconds - landing.stillFrame
+                if off < 0 {
+                    // Out of time short of the frame (the queue was held up). Put the clock on
+                    // it, so the still is the frame and not a cross-fade towards it.
+                    CMTimebaseSetTime(self.timebase, time: CMTime(seconds: landing.target, preferredTimescale: 90_000))
+                    debugLog("⚠️ [Renderer] cross-fade landing ran out of time \(String(format: "%.1f", -off * 1000)) ms short of the still frame — clock moved onto it")
+                }
+                let stats = self.endCrossfadeLanding(landed: true)
+                // Stopped on a whole frame: nothing is left to fill until playback resumes.
+                self.endCruise("paused on a frame")
+                debugLog("  [Renderer] cross-fade landing done: \(stats.blended) pictures over \(stats.asked) refreshes, \(stats.missingNext) without a next frame, average \(String(format: "%.1f", stats.average * 1000)) ms, slowest \(String(format: "%.1f", stats.slowest * 1000)) ms, \(Self.helpSummary(stats)), clock \(String(format: "%+.1f", off * 1000)) ms from the still frame, longest tick \(String(format: "%.0f", self.landingLongestTick * 1000)) ms")
+                self.scheduleDeepPause()
+                // Intent may have flipped mid-landing — converge.
+                self.reassertPlaybackState(easeRate: true, context: "crossfadeLanding-complete")
+            }
+        }
+        rampTimer = timer
+        activeRampKind = .down
+        timer.resume()
+        return true
+    }
+
+    /// Ends a landing however it ended (landed, resumed, cancelled): the presenter goes back to
+    /// plain frames from its next refresh. Renderer queue only; `stop()` leaves it to its
+    /// queued body.
+    @discardableResult
+    private func endCrossfadeLanding(landed: Bool = false) -> SlowdownLandingPresenter.Stats {
+        guard crossfadeLanding != nil else { return SlowdownLandingPresenter.Stats() }
+        crossfadeLanding = nil
+        landingStillConfirmed = false
+        let stats = landingPresenter.end(landed: landed)
+        if !landed {
+            // A cruise carries on from here; the landing took its pictures and pairs with it.
+            cruiseReviewedAt = 0
+            offerInflightPairsToCruise()
+            debugLog("  [Renderer] cross-fade landing cut short: \(stats.blended) pictures over \(stats.asked) refreshes, \(stats.missingNext) without a next frame, average \(String(format: "%.1f", stats.average * 1000)) ms, slowest \(String(format: "%.1f", stats.slowest * 1000)) ms, \(Self.helpSummary(stats))")
+        }
+        return stats
+    }
+
+    /// Why this video gets no anchors at all here, or nil (`SlowdownCrossfade.anchorsBlocked`).
+    private func anchorsBlockedReason(sample: CVPixelBuffer) -> String? {
+        SlowdownCrossfade.anchorsBlocked(
+            lowPower: ProcessInfo.processInfo.isLowPowerModeEnabled,
+            thermalPressure: ProcessInfo.processInfo.thermalState.rawValue >= ProcessInfo.ThermalState.serious.rawValue,
+            memory: ProcessInfo.processInfo.physicalMemory,
+            pixels: CVPixelBufferGetWidth(sample) * CVPixelBufferGetHeight(sample),
+            frameRateConversion: SlowdownCrossfade.frameRateConversionSupported)
+    }
+
+    /// How many displays' landings share VideoToolbox: every display when each plays a video
+    /// of its own (they all leave the screen saver at the same moment), otherwise one.
+    private var displaysSharingMaker: Int {
+        guard PrefsDisplays.viewingMode == .independent else { return 1 }
+        var displays: UInt32 = 0
+        CGGetActiveDisplayList(0, nil, &displays)
+        return max(1, Int(displays))
+    }
+
+    /// How many of the landing's last pairs get anchors, and a note for the log saying why.
+    /// Up to `cap` (the setting); fewer when this Mac cannot have that many ready in time, from
+    /// what earlier landings measured, and one fewer for each recent landing whose anchors
+    /// came late; none where `anchorsBlockedReason` says so.
+    private func chooseAnchorPairs(for landing: SlowdownCrossfade.Landing, cap: Int, sample: CVPixelBuffer,
+                                   frameDuration: Double) -> (pairs: Int, note: String) {
+        guard cap > 0 else { return (0, "anchors off") }
+        if let reason = anchorsBlockedReason(sample: sample) { return (0, "no anchors: \(reason)") }
+        let experience = landingPresenter.anchorExperience
+        // Before the first landing: a careful guess, a little slower than an M4 Pro at 4K.
+        let pairCost = experience.pairCost ?? 0.15
+        let ready = landingPresenter.anchorsReady
+        // The displays' pairs are made turn and turn about, so each waits for the others'.
+        let sharers = displaysSharingMaker
+        let fit = landing.anchorPairsThatFit(
+            cap: cap, pairCost: pairCost * Double(sharers),
+            // Getting VideoToolbox ready takes about two thirds of a second.
+            readyAfter: ready ? 0 : 0.65,
+            feedLead: min(max(lastFeedLead ?? 0.08, 0.03), 0.15),
+            frameDuration: frameDuration)
+        let pairs = max(0, fit - experience.heldBack)
+        var note = "anchors on last \(pairs) of up to \(cap) (\(String(format: "%.0f", pairCost * 1000)) ms a pair\(experience.pairCost == nil ? ", guessed" : "")"
+        if sharers > 1 { note += ", shared by \(sharers) displays" }
+        if !ready { note += ", not pre-loaded" }
+        if experience.heldBack > 0 { note += ", \(experience.heldBack) held back after late anchors" }
+        return (pairs, note + ")")
+    }
+
+    /// Which pairs of the landing are warped, and a note for the log saying why
+    /// (`SlowdownCrossfade.chooseWarp`), from this Mac's state and what earlier landings measured.
+    private func chooseWarp(for landing: SlowdownCrossfade.Landing, forcedLevel: Int?, sample: CVPixelBuffer,
+                            frameDuration: Double) -> (fromSeconds: Double?, note: String) {
+        let experience = landingPresenter.warpExperience
+        let plain = SlowdownFrameBlender.outputFormat(for: CVPixelBufferGetPixelFormatType(sample))
+        return SlowdownCrossfade.chooseWarp(
+            blocked: SlowdownCrossfade.warpBlocked(
+                lowPower: ProcessInfo.processInfo.isLowPowerModeEnabled,
+                thermalPressure: ProcessInfo.processInfo.thermalState.rawValue >= ProcessInfo.ThermalState.serious.rawValue,
+                memory: ProcessInfo.processInfo.physicalMemory,
+                opticalFlow: SlowdownCrossfade.opticalFlowSupported,
+                memoryPressure: SlowdownMemoryPressure.shared.underPressure),
+            readable: plain.map { SlowdownWarper.planeFormats(for: $0) != nil } ?? false,
+            forced: forcedLevel, estimateCost: experience.estimateCost, learnedLevel: experience.level,
+            sharers: displaysSharingMaker, firstPair: frameDuration / max(landing.startRate, 0.01),
+            preloaded: landingPresenter.warpReady, lead: lastFeedLead,
+            fastPairs: landing.fastPairs(frameDuration: frameDuration))
+    }
+
+    /// The help part of a landing's log line: for the warp, pictures warped, pairs whose
+    /// motion was estimated of those offered, the estimates' time, and pictures of such a pair
+    /// shown before its motion came; for anchors, the same of them.
+    private static func helpSummary(_ stats: SlowdownLandingPresenter.Stats) -> String {
+        if stats.helpFailed, stats.motionMade == 0, stats.anchorsMade == 0 {
+            return "help unavailable (see the warning before this)"
+        }
+        if stats.motionWanted > 0 {
+            return "warped \(stats.warped) pictures, motion for \(stats.motionMade) of \(stats.motionWanted) pairs (average \(String(format: "%.0f", stats.averageMotion * 1000)) ms, slowest \(String(format: "%.0f", stats.slowestMotion * 1000)) ms, \(stats.beforeMotion) pictures shown before it was ready)"
+        }
+        guard stats.anchorsWanted > 0 else { return "no help" }
+        return "anchors for \(stats.anchorsMade) of \(stats.anchorsWanted) pairs (\(stats.anchorPictures) pictures, slowest \(String(format: "%.0f", stats.slowestAnchors * 1000)) ms, \(stats.beforeAnchors) pictures shown before they were ready)"
+    }
+
+    /// Offers two source frames, fed one after the other, to the landing's anchor maker.
+    private func offerLandingPair(_ previous: CMSampleBuffer, _ next: CMSampleBuffer) {
+        let first = CMSampleBufferGetPresentationTimeStamp(previous), second = CMSampleBufferGetPresentationTimeStamp(next)
+        guard first.isNumeric, second.isNumeric,
+              let earlier = CMSampleBufferGetImageBuffer(previous), let later = CMSampleBufferGetImageBuffer(next) else { return }
+        landingPresenter.offer(previous: .init(time: first.seconds, buffer: earlier),
+                               next: .init(time: second.seconds, buffer: later))
+    }
+
+    /// A landing that cannot go on becomes the quick stop: easing on for seconds with nothing
+    /// between the frames is the look this replaces.
+    private func abandonCrossfadeLanding(_ reason: String) {
+        guard crossfadeLanding != nil else { return }
+        debugLog("⚠️ [Renderer] cross-fade landing abandoned (\(reason)) — quick stop")
+        cancelRamp()
+        rampDown(duration: Self.quickStopDuration)
+    }
+
+    /// Gets VideoToolbox ready for the landing that ends this stretch of playback, when
+    /// `SlowdownCrossfade.Preload` says it is due: the warp's motion session or the anchor
+    /// maker, whichever a landing here would use, and neither where it is blocked.
+    private func preloadMakerIfDue(sample: CVPixelBuffer) {
+        guard !makerPreloaded, usesCrossfadeLanding else { return }
+        let tuning = WallpaperControlListener.shared.currentSmoothingTuning
+        guard tuning.preload, SlowdownFrameBlender.outputFormat(for: CVPixelBufferGetPixelFormatType(sample)) != nil else { return }
+        switch tuning.method {
+        case .warp:
+            guard SlowdownCrossfade.warpBlocked(
+                lowPower: ProcessInfo.processInfo.isLowPowerModeEnabled,
+                thermalPressure: ProcessInfo.processInfo.thermalState.rawValue >= ProcessInfo.ThermalState.serious.rawValue,
+                memory: ProcessInfo.processInfo.physicalMemory,
+                opticalFlow: SlowdownCrossfade.opticalFlowSupported,
+                memoryPressure: SlowdownMemoryPressure.shared.underPressure) == nil else { return }
+            makerPreloaded = true
+            debugLog("  [Renderer] cross-fade landing: pre-loading the warp")
+            landingPresenter.prepareWarp(sample: sample)
+        case .anchors:
+            guard tuning.anchorPairs > 0, anchorsBlockedReason(sample: sample) == nil else { return }
+            makerPreloaded = true
+            debugLog("  [Renderer] cross-fade landing: pre-loading VideoToolbox for the anchors")
+            landingPresenter.prepareAnchors(sample: sample)
+        case .crossfade:
+            return
+        }
+    }
+
+    /// Keeps the pre-loaded warp fast for the landing to come (`Preload.keepWarmDue`), with
+    /// the two frames just fed. Not where a landing now would not be warped anyway.
+    private func keepWarpWarm(previous: (pts: CMTime, format: OSType, buffer: CVPixelBuffer)?, next: CVPixelBuffer) {
+        let control = WallpaperControlListener.shared
+        guard makerPreloaded, landingPresenter.warpReady, let previous,
+              previous.format == CVPixelBufferGetPixelFormatType(next),
+              CVPixelBufferGetWidth(previous.buffer) == CVPixelBufferGetWidth(next),
+              CVPixelBufferGetHeight(previous.buffer) == CVPixelBufferGetHeight(next) else { return }
+        keepWarmSkipped = SlowdownCrossfade.keepWarmSkipped(
+            blocked: SlowdownCrossfade.warpBlocked(
+                lowPower: ProcessInfo.processInfo.isLowPowerModeEnabled,
+                thermalPressure: ProcessInfo.processInfo.thermalState.rawValue >= ProcessInfo.ThermalState.serious.rawValue,
+                memory: ProcessInfo.processInfo.physicalMemory,
+                opticalFlow: SlowdownCrossfade.opticalFlowSupported,
+                memoryPressure: SlowdownMemoryPressure.shared.underPressure),
+            onBattery: Battery.onBatteryPower,
+            fullQualityOnBattery: control.currentSmoothingOnBattery)
+        if cruise == nil, SlowdownMemoryPressure.shared.underPressure {
+            // Not only left to cool: the session is closed and gives all its memory back.
+            // The landing that ends this stretch cross-fades, or opens it again if the
+            // pressure has passed by then. (A cruise holds the session itself, and its next
+            // review moves it to the cross-fade and lets the session go.)
+            debugLog("  [Renderer] cross-fade landing: memory pressure — letting the pre-loaded warp go")
+            landingPresenter.releaseMaker()
+            makerPreloaded = false
+            return
+        }
+        guard keepWarmSkipped == nil else { return }
+        landingPresenter.keepWarm(previous: previous.buffer, next: next)
+    }
+
+    /// The pump reports every source frame it feeds, in order. Nothing here changes what is
+    /// fed: it records where frames are, measures the feed's lead, and during a landing moves
+    /// the stop onto the real time of the frame it stops on.
+    private func noteSourceFrame(_ sample: CMSampleBuffer, pts: CMTime) {
+        if let change = cruiseFrameRateChangeAt, CMTimebaseGetTime(timebase).seconds >= change {
+            cruiseFrameRateChangeAt = nil
+            if !SlowdownCrossfade.applies(frameRate: currentFrameRate) {
+                endCruise("240 fps video")
+            } else if cruise != nil {
+                // Opened again with the next frame, for this video's frame rate.
+                cruise = nil
+                cruiseReviewedAt = 0
+            }
+        }
+        // Nothing at all for video the cross-fade landing is not for (240 fps).
+        guard SlowdownCrossfade.applies(frameRate: currentFrameRate), pts.isNumeric,
+              let image = CMSampleBufferGetImageBuffer(sample) else { return }
+        let before = lastSourceFrame
+        lastSourceFrame = (pts, CVPixelBufferGetPixelFormatType(image), image)
+        guard let landing = crossfadeLanding else {
+            let rate = CMTimebaseGetRate(timebase)
+            if rate > 0.5 { feedLead.note(pts.seconds - CMTimebaseGetTime(timebase).seconds) }
+            let now = CACurrentMediaTime()
+            reviewCruise(sample: image, now: now)
+            // The pair this frame completes, for the cruise: its help is made while the
+            // clock is still on the pairs before it.
+            if cruise != nil, let before {
+                landingPresenter.offer(previous: .init(time: before.pts.seconds, buffer: before.buffer),
+                                       next: .init(time: pts.seconds, buffer: image), rate: Double(rate))
+            }
+            if preload.due(now: now, rate: Double(rate)) {
+                preloadMakerIfDue(sample: image)
+            } else if preload.keepWarmDue(now: now, rate: Double(rate)) {
+                // A cruise that is estimating every pair keeps the session warm by itself.
+                let estimating = cruise.map { $0.help == .warp && Double(rate) * Double(currentFrameRate) * $0.helpFromSeconds <= 1 } ?? false
+                if !estimating { keepWarpWarm(previous: before, next: image) }
+            }
+            return
+        }
+        if !landingStillConfirmed, currentFrameRate > 1,
+           let moved = landing.retargeted(toFrameAt: pts.seconds, frameDuration: 1.0 / Double(currentFrameRate)) {
+            landingStillConfirmed = true
+            if abs(moved.stillFrame - landing.stillFrame) > 0.0005 {
+                debugLog("  [Renderer] cross-fade landing: still frame is at tb=\(String(format: "%.3f", moved.stillFrame))s, \(String(format: "%+.1f", (moved.stillFrame - landing.stillFrame) * 1000)) ms from the plan")
+            }
+            crossfadeLanding = moved
+            landingPresenter.update(moved, cuts: blendCuts.map(\.seconds))
+        }
+        // The pair this frame completes, in case it is one of the landing's last.
+        if let before {
+            landingPresenter.offer(previous: .init(time: before.pts.seconds, buffer: before.buffer),
+                                   next: .init(time: pts.seconds, buffer: image))
+        }
+    }
+
+    // MARK: - Continuous smoothing
+
+    /// Opens, changes or closes the cruise from what this Mac can do right now. Called by the
+    /// pump with each source frame, and acts every `cruiseReviewEvery` seconds (or at once
+    /// with `force`): the battery, heat and Low Power Mode change while a video plays.
+    private func reviewCruise(sample: CVPixelBuffer, now: Double, force: Bool = false) {
+        guard force || now - cruiseReviewedAt >= Self.cruiseReviewEvery else { return }
+        cruiseReviewedAt = now
+        let control = WallpaperControlListener.shared
+        let format = CVPixelBufferGetPixelFormatType(sample)
+        let plain = SlowdownFrameBlender.outputFormat(for: format)
+        var choice: (cruise: SlowdownCrossfade.Cruise?, note: String)
+        if !control.currentMotionSmoothing {
+            choice = (nil, "switched off")
+        } else if isPaused, !pauseReasons.isDisjoint(with: .forced) {
+            choice = (nil, "paused")
+        } else if cruiseGaveUp || (cruise != nil && landingPresenter.hasFailed) {
+            if !cruiseGaveUp { debugLog("⚠️ [Slowdown] cruise: a picture could not be made — this video plays as it is") }
+            cruiseGaveUp = true
+            choice = (nil, "a picture could not be made")
+        } else if now - landingPresenter.lastAsked >= 1.5 {
+            // A window that shows its display layer directly (HDR) has nobody to give
+            // in-between pictures to.
+            choice = (nil, "no presenter is drawing this video")
+        } else {
+            let process = ProcessInfo.processInfo
+            let heat = process.thermalState
+            let pressure = heat.rawValue >= ProcessInfo.ThermalState.serious.rawValue
+            let tuning = control.currentSmoothingTuning
+            let warp = landingPresenter.warpExperience, anchors = landingPresenter.anchorExperience
+            choice = SlowdownCrossfade.chooseCruise(
+                method: tuning.method,
+                readable: plain != nil,
+                warpReadable: plain.map { SlowdownWarper.planeFormats(for: $0) != nil } ?? false,
+                criticalHeat: heat == .critical,
+                warpBlocked: SlowdownCrossfade.warpBlocked(
+                    lowPower: process.isLowPowerModeEnabled, thermalPressure: pressure,
+                    memory: process.physicalMemory, opticalFlow: SlowdownCrossfade.opticalFlowSupported,
+                    memoryPressure: SlowdownMemoryPressure.shared.underPressure),
+                anchorsBlocked: anchorsBlockedReason(sample: sample),
+                onBattery: Battery.onBatteryPower,
+                fullQualityOnBattery: control.currentSmoothingOnBattery,
+                estimateCost: warp.estimateCost, pairCost: anchors.pairCost,
+                sharers: cruisesSharingMaker,
+                pairSeconds: 1.0 / Double(currentFrameRate) / max(effectiveRate, 0.001))
+        }
+        if let chosen = choice.cruise {
+            countHelpedCruise(chosen.help != .crossfade)
+            noteSmoothingInUse(chosen.help.setting)
+            if chosen != cruise {
+                let fresh = cruise == nil
+                cruise = chosen
+                cruiseOffNote = nil
+                landingPresenter.beginCruise(chosen, frameDuration: 1.0 / Double(currentFrameRate),
+                                             refresh: displayRefreshCap, cuts: blendCuts.map(\.seconds), sample: sample)
+                if fresh {
+                    cruiseLoggedAt = now
+                    // What the warp needs is now the cruise's to hold and let go.
+                    makerPreloaded = chosen.help != .crossfade
+                    offerInflightPairsToCruise()
+                }
+                debugLog("  [Slowdown] cruise \(fresh ? "on" : "changed") (\(chosen.summary)\(choice.note.isEmpty ? "" : "; \(choice.note)"), \(String(format: "%.2f", currentFrameRate)) fps, \(landingPresenter.warpExperience.estimateCost.map { String(format: "%.0f ms an estimate", $0 * 1000) } ?? "no estimate measured yet"), shared by \(cruisesSharingMaker)) asset=\(asset.url.lastPathComponent)")
+            } else {
+                landingPresenter.updateCruise(cuts: blendCuts.map(\.seconds), refresh: displayRefreshCap)
+                if now - cruiseLoggedAt >= Self.cruiseLogEvery { logCruise(now: now) }
+            }
+        } else if cruise != nil {
+            endCruise(choice.note)
+        } else if cruiseOffNote != choice.note {
+            cruiseResumes = false
+            cruiseOffNote = choice.note
+            debugLog("  [Slowdown] no cruise (\(choice.note)) asset=\(asset.url.lastPathComponent)")
+        }
+    }
+
+    /// Records the method this renderer smooths with, and has the status file say so when
+    /// it changed.
+    private func noteSmoothingInUse(_ method: MotionSmoothingMethod?) {
+        guard SmoothingInUse.shared.note(method, for: self) else { return }
+        DispatchQueue.main.async { writeWallpaperStatus(reason: "smoothing") }
+    }
+
+    /// Closes the cruise, saying why. The presenter answers with the video's own frames from
+    /// its next refresh; the makers and their memory go unless a landing is using them.
+    private func endCruise(_ reason: String) {
+        guard cruise != nil else { return }
+        logCruise(now: CACurrentMediaTime())
+        cruise = nil
+        countHelpedCruise(false)
+        cruiseResumes = isRunning && ["paused", "paused on a frame", "deep pause"].contains(reason)
+        // A pause keeps what was in use on record: Settings covering the desktop pauses the
+        // wallpaper, and that is when its notice is read.
+        if !cruiseResumes { noteSmoothingInUse(nil) }
+        cruiseOffNote = reason
+        makerPreloaded = false
+        landingPresenter.endCruise()
+        debugLog("  [Slowdown] cruise off (\(reason))")
+    }
+
+    /// What the cruise made since its last line, when it made anything.
+    private func logCruise(now: Double) {
+        cruiseLoggedAt = now
+        let stats = landingPresenter.takeCruiseStats()
+        guard stats.blended > 0 || stats.motionWanted > 0 || stats.anchorsWanted > 0 else { return }
+        var line = "  [Slowdown] cruise: \(stats.blended) pictures over \(stats.asked) refreshes, \(stats.missingNext) without a next frame, average \(String(format: "%.1f", stats.average * 1000)) ms, slowest \(String(format: "%.1f", stats.slowest * 1000)) ms, \(Self.helpSummary(stats))"
+        if stats.helpFailures > 0 { line += ", \(stats.helpFailures) pairs' help failed" }
+        debugLog(line)
+    }
+
+    /// The pairs among the frames already fed, offered to the cruise: the pump only reports
+    /// frames it feeds from now on, and at the wallpaper's speed those are a second away.
+    private func offerInflightPairsToCruise() {
+        guard cruise != nil else { return }
+        let rate = Double(CMTimebaseGetRate(timebase))
+        var earlier = transition.bracketingSamples().current
+        for sample in transition.inflightSamples() {
+            if let earlier {
+                let first = CMSampleBufferGetPresentationTimeStamp(earlier), second = CMSampleBufferGetPresentationTimeStamp(sample)
+                if first.isNumeric, second.isNumeric,
+                   let before = CMSampleBufferGetImageBuffer(earlier), let after = CMSampleBufferGetImageBuffer(sample) {
+                    landingPresenter.offer(previous: .init(time: first.seconds, buffer: before),
+                                           next: .init(time: second.seconds, buffer: after), rate: rate)
+                }
+            }
+            earlier = sample
+        }
+    }
+
+    /// Settings › Advanced changed motion smoothing (on/off, method, battery). What was got
+    /// ready for the old choice is let go; a landing already running finishes as planned, and
+    /// the next stretch of playback pre-loads for the new one. Any thread.
+    func motionSmoothingSettingsDidChange() {
+        queue.async { [self] in
+            guard isRunning else { return }
+            landingPresenter.releaseMaker()
+            makerPreloaded = false
+            preload.reset()
+            // The cruise is chosen again with the next frame fed. What was in use under the old
+            // choice says nothing about the new one: Settings is told again once that is known.
+            cruiseReviewedAt = 0
+            cruiseOffNote = nil
+            noteSmoothingInUse(nil)
+            if !WallpaperControlListener.shared.currentMotionSmoothing { endCruise("switched off") }
+            cutDipDecidedFor = nil
+            cutDipSkipNote = nil
+            armCutDip()
+        }
+    }
+
+    // MARK: - Slowdown at a cut
+
+    /// Where the current pass ends on the clock, as far as can be told before the swap: the
+    /// clip's length from where this pass began, or sooner when a play-duration budget cuts it.
+    private var predictedCut: Double {
+        var cut = CMTimeAdd(ptsOffset, videoTrack.timeRange.duration).seconds
+        if let budget = budgetCutTB?.seconds, budget.isFinite { cut = min(cut, budget) }
+        return cut
+    }
+
+    /// Sets the timebase timer for where the next cut's dip begins, or parks it. Cheap, and
+    /// called wherever that moment may have moved or a dip may have become possible: playback
+    /// converged (`reassertPlaybackState`), a pass began, the next video became ready.
+    private func armCutDip() {
+        guard isRunning, cutDip == nil else { return }
+        let control = WallpaperControlListener.shared
+        let cut = predictedCut
+        let now = CMTimebaseGetTime(timebase).seconds
+        guard control.currentSlowdownAtTransitions, control.currentMotionSmoothing,
+              SlowdownCrossfade.applies(frameRate: currentFrameRate),
+              !isPaused, cut.isFinite, cut > now,
+              cutDipDecidedFor.map({ abs($0 - cut) > 0.05 }) ?? true else {
+            parkCutDipTimer()
+            return
+        }
+        if cutDipTimer == nil {
+            guard let timer = DispatchSource.makeTimerSource(queue: queue) as? DispatchSource else { return }
+            timer.setEventHandler { [weak self] in self?.cutDipTimerFired() }
+            timer.resume()
+            CMTimebaseAddTimerDispatchSource(timebase, timerSource: timer)
+            cutDipTimer = timer
+        }
+        guard let timer = cutDipTimer else { return }
+        let start = cut - SlowdownCrossfade.CutDip(cut: cut).startDistance(base: effectiveRate)
+        cutDipArmedFor = cut
+        CMTimebaseSetTimerDispatchSourceNextFireTime(
+            timebase, timerSource: timer,
+            fireTime: CMTime(seconds: max(start, 0), preferredTimescale: 90_000), flags: 0)
+    }
+
+    private func parkCutDipTimer() {
+        cutDipArmedFor = nil
+        guard let timer = cutDipTimer else { return }
+        CMTimebaseSetTimerDispatchSourceNextFireTime(timebase, timerSource: timer, fireTime: .invalid, flags: 0)
+    }
+
+    /// The clock reached the start of a dip (or was already past it when armed): begin it,
+    /// or say why this cut gets none.
+    private func cutDipTimerFired() {
+        guard let cut = cutDipArmedFor else { return }
+        parkCutDipTimer()
+        guard isRunning, cutDip == nil else { return }
+        let next = nextReader?.asset as? AVURLAsset
+        let ready = nextReader != nil && nextOutput != nil
+        let budgetIsTheCut = budgetCutTB.map { abs($0.seconds - cut) < 0.05 } ?? false
+        let skipped = SlowdownCrossfade.CutDip.skipped(
+            enabled: true, frameRate: currentFrameRate,
+            transitions: transition.config.style != .none,
+            reduceMotion: reduceMotion,
+            playing: !isPaused && !effectivePaused && firstFramesHold == nil && !subscribers.isEmpty,
+            otherRamp: rampTimer != nil,
+            nextReady: ready || (budgetIsTheCut && budgetCutSwitchesEngine),
+            sameClip: ready && (nextOrigin != .provider || next?.url == asset.url),
+            switchesEngine: budgetIsTheCut && budgetCutSwitchesEngine,
+            audible: audioShouldPlay,
+            smoothingDrawn: cruise != nil)
+        if let skipped {
+            // What may yet change before the cut is asked again at the next arming; the rest
+            // is settled for this cut.
+            let passing = ["not playing", "another ease is running", "the next video is not ready",
+                           "nothing is smoothing this video"].contains(skipped)
+            if !passing { cutDipDecidedFor = cut }
+            if cutDipSkipNote != "\(cut) \(skipped)" {
+                cutDipSkipNote = "\(cut) \(skipped)"
+                debugLog("  [Renderer] cut dip skipped (\(skipped)) cut=\(String(format: "%.2f", cut))s")
+            }
+            return
+        }
+        var dip = SlowdownCrossfade.CutDip(cut: cut)
+        // The cut's fade is as long as playback without the dip calls for, and the rate
+        // comes back up under it.
+        if transition.baseRate == nil { transition.baseRate = { [weak self] in self?.effectiveRate ?? 1 } }
+        dip.recover = transition.boundaryDuration(baseRate: effectiveRate)
+        cutDip = dip
+        cutDipCrossedAt = nil
+        cutDipDecidedFor = cut
+        debugLog("  [Renderer] cut dip start: cut=\(String(format: "%.2f", cut))s, to \(String(format: "%.0f", dip.floor * 100))% of \(String(format: "%.3f", effectiveRate))×, back up over \(String(format: "%.2f", dip.recover))s")
+        let timer = DispatchSource.makeTimerSource(queue: queue)
+        timer.schedule(deadline: .now() + Self.rampStepInterval, repeating: Self.rampStepInterval)
+        timer.setEventHandler { [weak self] in
+            guard let self, self.isRunning, let dip = self.cutDip else {
+                timer.cancel()
+                return
+            }
+            let base = self.effectiveRate
+            let clock = CMTimebaseGetTime(self.timebase).seconds
+            let wanted: Double
+            if clock < dip.cut, self.cutDipCrossedAt == nil {
+                wanted = base * dip.factor(distance: dip.cut - clock, base: base)
+            } else {
+                let tick = CACurrentMediaTime()
+                let crossed = self.cutDipCrossedAt ?? tick
+                self.cutDipCrossedAt = crossed
+                if dip.isOver(sinceCut: tick - crossed) {
+                    timer.cancel()
+                    self.rampTimer = nil
+                    self.activeRampKind = nil
+                    self.cutDip = nil
+                    self.cutDipCrossedAt = nil
+                    CMTimebaseSetRate(self.timebase, rate: base)
+                    debugLog("  [Renderer] cut dip done")
+                    // Intent may have changed meanwhile; this also arms the next cut's dip.
+                    self.reassertPlaybackState(easeRate: true, context: "cutDip-complete")
+                    return
+                }
+                wanted = base * dip.factor(sinceCut: tick - crossed)
+            }
+            let current = Double(CMTimebaseGetRate(self.timebase))
+            CMTimebaseSetRate(self.timebase, rate: SlowdownCrossfade.CutDip.eased(
+                from: current, to: wanted, base: base, tick: Self.rampStepInterval))
+        }
+        rampTimer = timer
+        activeRampKind = .dip
+        timer.resume()
+        // The video's sound stops for a ramp; none was playing, or there would be no dip.
+        publish()
     }
 
     /// Ease the timebase from its CURRENT rate to `target` — no pause at
@@ -2016,6 +3161,7 @@ final class VideoRenderer: @unchecked Sendable {
         let inAsset = CMTimeSubtract(CMTimebaseGetTime(timebase), ptsOffset)
         let clipDuration = videoTrack.timeRange.duration
         deepPauseResumePosition = (inAsset > .zero && inAsset < clipDuration) ? inAsset : .zero
+        endCruise("deep pause")
         transition.cancelScheduled(reason: "deepPause")
         transition.clearRing()
         resetCatchUpWatermarks()
@@ -2025,7 +3171,7 @@ final class VideoRenderer: @unchecked Sendable {
         nextReader?.cancelReading()
         currentReader = nil
         currentOutput = nil
-        nextReader = nil
+        nextPreload.invalidate()
         nextOutput = nil
         pendingSwapWhenPrepared = false
         debugLog("  [Renderer] Deep-paused — freed asset readers")
@@ -2037,7 +3183,7 @@ final class VideoRenderer: @unchecked Sendable {
     /// timeline at the position captured at deep pause when one exists
     /// (same cold-start-resume mechanics as `start()`), from zero
     /// otherwise (error recovery) — caller restores timebase rate.
-    private func recreatePlayback() {
+    private func recreatePlayback(preparingNext: Bool = true) {
         let resumeAt = deepPauseResumePosition
         deepPauseResumePosition = .zero
         // Bounded loop: the budget window lives on the timeline being
@@ -2066,6 +3212,11 @@ final class VideoRenderer: @unchecked Sendable {
         // `lastSample` deliberately survives: same asset, and the wake
         // recovery / snapshot reply need a frame right now (see its doc).
         CMTimebaseSetTime(timebase, time: resumeAt)
+        // Published at once: until the publish at the end of this rebuild a
+        // status reading had the new timebase with the old offset, and where
+        // the two were within three seconds that read as a video waiting
+        // for its cut (`SavedPictureRule.isBeforeCut`).
+        publish()
         budgetStartTB = CMTimeSubtract(resumeAt, budgetElapsed)
         budgetCutTB = nil
         budgetCutSwitchesEngine = false
@@ -2073,7 +3224,7 @@ final class VideoRenderer: @unchecked Sendable {
 
         currentReader?.cancelReading()
         nextReader?.cancelReading()
-        nextReader = nil
+        nextPreload.invalidate()
         nextOutput = nil
         pendingSwapWhenPrepared = false
 
@@ -2099,8 +3250,13 @@ final class VideoRenderer: @unchecked Sendable {
         currentReader = reader
         currentOutput = output
 
-        prepareNextReader(request: .reprime)
+        // `preparingNext: false` when a jump queued just before this will
+        // rebuild the next reader itself (see the deferred-cut resume).
+        if preparingNext { prepareNextReader(request: .reprime) }
         startFeeding()
+        // Rebuilt again during a hold (a reader error): the count and the cap
+        // belong to the reader that will play.
+        if firstFramesHold != nil { beginFirstFramesHold() }
         publish()
     }
 
@@ -2116,6 +3272,14 @@ final class VideoRenderer: @unchecked Sendable {
     private func prepareNextReader(request: NextVideoRequest) {
         queue.async { [weak self] in
             guard let self, isRunning else { return }
+            // This runs later than the code that asked for it. A jump or
+            // Previous queued in between has begun its own rebuild by now:
+            // preparing here began a newer generation, their rebuild was
+            // dropped as stale and the video they chose never showed
+            // (choosing a scene for a wallpaper paused by hand, which
+            // unpauses and jumps in one update). Every caller wants "a next
+            // reader, if none is on its way", so leave theirs alone.
+            guard nextPreload.needsPreparation else { return }
             prepareNextReaderOnQueue(request: request)
         }
     }
@@ -2129,10 +3293,11 @@ final class VideoRenderer: @unchecked Sendable {
     /// `request`: why the provider is being asked — a mid-clip re-pick
     /// must not be mistaken for the loop boundary by the handler's hook.
     private func prepareNextReaderOnQueue(skipBudget: Bool = false, request: NextVideoRequest) {
+        let generation = beginNextPreparation()
         if loopCurrentVideo {
             nextPlayDuration = currentPlayDuration
             installNextReader(asset: asset, track: videoTrack, frameRate: currentFrameRate, presentation: presentation,
-                              origin: .repeatOne)
+                              generation: generation, origin: .repeatOne)
             return
         }
         // Bounded loop: decide at the start of this pass whether the clip
@@ -2154,12 +3319,20 @@ final class VideoRenderer: @unchecked Sendable {
                 debugLog("  [Renderer] bounded loop: pass \(boundedLoopPasses + 1) queued — \(String(format: "%.1f", playedAtPassEnd))/\(String(format: "%.0f", budget))s at this pass end")
                 nextPlayDuration = currentPlayDuration
                 installNextReader(asset: asset, track: videoTrack, frameRate: currentFrameRate, presentation: presentation,
-                                  origin: .boundedLoop)
+                                  generation: generation, origin: .boundedLoop)
                 return
             }
             pendingCut = plan.cutAt
         }
-        let pick = nextVideoProvider?(request)
+        var kept = unplayedPick
+        if let waiting = kept, unplayedPickIsCurrent?(waiting.url) == false {
+            debugLog("  [Renderer] the pick waiting to play is out of date — popping another (\(waiting.url.lastPathComponent))")
+            kept = nil
+        } else if kept != nil {
+            debugLog("  [Renderer] preparing the pick already made, not popping another")
+        }
+        let pick = kept ?? nextVideoProvider?(request)
+        unplayedPick = PlaybackMath.isUnplayed(pick: pick?.url, playing: asset.url) ? pick : nil
         // nil pick = loop the current clip until a queued engine switch
         // lands; that stopgap loop carries no budget.
         nextPlayDuration = pick?.playDuration
@@ -2189,7 +3362,9 @@ final class VideoRenderer: @unchecked Sendable {
                     debugLog("  [Renderer] No video track in next video: \(nextURL.lastPathComponent)")
                     queue.async { [weak self] in
                         guard let self, isRunning else { return }
-                        installNextReader(asset: asset, track: videoTrack, frameRate: currentFrameRate, presentation: presentation)
+                        // Not to be tried again at every rebuild.
+                        if unplayedPick?.url == nextURL { unplayedPick = nil }
+                        installNextReader(asset: asset, track: videoTrack, frameRate: currentFrameRate, presentation: presentation, generation: generation)
                     }
                     return
                 }
@@ -2198,42 +3373,72 @@ final class VideoRenderer: @unchecked Sendable {
                 let nextPres = await Self.loadPresentation(track: loadedTrack, extraRotation: rotationFor?(nextURL) ?? 0)
                 queue.async { [weak self] in
                     guard let self, isRunning else { return }
-                    installNextReader(asset: newAsset, track: loadedTrack, frameRate: fps, presentation: nextPres)
+                    installNextReader(asset: newAsset, track: loadedTrack, frameRate: fps, presentation: nextPres, generation: generation)
                 }
             }
         } else {
             if pick == nil {
                 debugLog("  [Renderer] nextVideoProvider returned nil — looping current asset")
             }
-            installNextReader(asset: asset, track: videoTrack, frameRate: currentFrameRate, presentation: presentation)
+            installNextReader(asset: asset, track: videoTrack, frameRate: currentFrameRate, presentation: presentation, generation: generation)
         }
     }
 
+    /// Start a preparation: the token every completion must present. The
+    /// old buffer goes NOW, not when the replacement lands — an EOF in
+    /// between defers (see `swapToNextReader`) rather than consuming a
+    /// video picked under an old rule or before a jump. Must be called on
+    /// `queue`.
+    private func beginNextPreparation() -> UInt64 {
+        nextReader?.cancelReading()
+        let generation = nextPreload.begin()
+        nextOutput = nil
+        nextTrack = nil
+        nextPresentation = nil
+        nextFrameRate = nil
+        budgetCutTB = nil
+        publish()
+        return generation
+    }
+
+    @discardableResult
     private func installNextReader(asset: AVURLAsset, track: AVAssetTrack, frameRate: Float,
-                                   presentation nextPres: TrackPresentation,
-                                   origin: NextReaderOrigin = .provider) {
+                                   presentation nextPres: TrackPresentation, generation: UInt64,
+                                   origin: NextReaderOrigin = .provider) -> Bool {
+        // Successful loads AND fallback completions from an older
+        // preparation (rule, jump or pipeline lifetime) are rejected
+        // before any companion metadata changes.
+        guard nextPreload.isCurrent(generation) else {
+            debugLog("  [Renderer] stale next-reader completion ignored (\(asset.url.lastPathComponent))")
+            return false
+        }
         guard let reader = try? AVAssetReader(asset: asset) else {
             debugLog("  [Renderer] Failed to create next reader")
+            if unplayedPick?.url == asset.url { unplayedPick = nil }
+            nextPreload.invalidate()
             pendingSwapWhenPrepared = false
-            return
+            return false
         }
+        guard nextPreload.complete(reader, generation: generation) else { return false }
         if asset.url != self.asset.url {
             debugLog("🔄 [Renderer] next \(asset.url.lastPathComponent): \(nextPres.summary)\(Self.playForSuffix(nextPlayDuration))")
         }
         nextOrigin = origin
         let output = Self.makeOutput(track: track, presentation: nextPres, frameRate: frameRate)
         reader.add(output)
-        nextReader = reader
         nextOutput = output
         nextTrack = track
         nextPresentation = nextPres
         nextFrameRate = frameRate
         publish()
+        // The dip before this cut can now tell what follows.
+        armCutDip()
         if pendingSwapWhenPrepared {
             pendingSwapWhenPrepared = false
             debugLog("  [Renderer] completing deferred swap (next reader prepared)")
             swapToNextReader(flushDisplayBuffer: pendingSwapFlush)
         }
+        return true
     }
 
     /// Swap to the preloaded next reader.
@@ -2288,6 +3493,23 @@ final class VideoRenderer: @unchecked Sendable {
             } else {
                 ptsOffset = lastEnqueuedEnd
             }
+            // A dip on its way to this cut now knows exactly where it is.
+            if cutDip != nil, cutDipCrossedAt == nil {
+                cutDip?.cut = ptsOffset.seconds
+                cutDipDecidedFor = ptsOffset.seconds
+            }
+            // The next pass or clip starts here: a landing never cross-fades across it.
+            blendCuts.append(ptsOffset)
+            if blendCuts.count > 4 { blendCuts.removeFirst(blendCuts.count - 4) }
+            if let landing = crossfadeLanding {
+                landingPresenter.update(landing, cuts: blendCuts.map(\.seconds))
+            }
+            // The cruise too, now: left to its next review, it mixed this video's last frame
+            // with the next one's first for up to two seconds (and where the two differ in
+            // size the picture could not be made, which closed it: 2026-12-06).
+            if cruise != nil {
+                landingPresenter.updateCruise(cuts: blendCuts.map(\.seconds), refresh: displayRefreshCap)
+            }
         }
 
         if let nr = nextReader, let no = nextOutput {
@@ -2296,6 +3518,8 @@ final class VideoRenderer: @unchecked Sendable {
             var videoChanged = false
             if let nrAsset = nr.asset as? AVURLAsset, nrAsset.url != asset.url {
                 debugLog("  [Renderer] Switched to next video: \(nrAsset.url.lastPathComponent)")
+                // On screen now: no longer a pick waiting to play.
+                if unplayedPick?.url == nrAsset.url { unplayedPick = nil }
                 if !flushDisplayBuffer {
                     // Natural gapless change: the cut *presents* when
                     // the timebase reaches the new ptsOffset — arm the
@@ -2324,12 +3548,19 @@ final class VideoRenderer: @unchecked Sendable {
             nextPlayDuration = nil
             currentReader = nr
             currentOutput = no
-            nextReader = nil
+            nextPreload.invalidate()
             nextOutput = nil
             nextTrack = nil
             nextPresentation = nil
+            let outgoingFrameRate = currentFrameRate
             currentFrameRate = nextFrameRate ?? currentFrameRate
             nextFrameRate = nil
+            if videoChanged { cruiseGaveUp = false }
+            if cruise != nil, currentFrameRate != outgoingFrameRate {
+                // The cruise divides pairs by the frame rate: it changes when the clock
+                // reaches this video's first frame, not while the last one's are on screen.
+                cruiseFrameRateChangeAt = flushDisplayBuffer ? 0 : ptsOffset.seconds
+            }
             // Mirror BEFORE the hook: the handler resolves the Location
             // overlay's video and the status write from `currentAssetURL`
             // / `statusSnapshot()` off-queue, and `startReadingUnderMarker`
@@ -2358,7 +3589,14 @@ final class VideoRenderer: @unchecked Sendable {
             pendingSwapFlush = flushDisplayBuffer
             // This prepare stands in for the boundary itself: the swap is
             // already due and completes as soon as the pick is ready.
-            prepareNextReaderOnQueue(skipBudget: flushDisplayBuffer, request: .passStart)
+            // Unless a re-prime or a manual jump is already loading
+            // exactly the wanted video: wait for it instead of popping
+            // another entry (and invalidating that in-flight selection).
+            if nextPreload.needsPreparation {
+                prepareNextReaderOnQueue(skipBudget: flushDisplayBuffer, request: .passStart)
+            } else {
+                debugLog("  [Renderer] a next-reader preparation is in flight — waiting for it")
+            }
             publish()
             return
         }
@@ -2366,6 +3604,10 @@ final class VideoRenderer: @unchecked Sendable {
         if let reader = currentReader { startReadingUnderMarker(reader) }
         prepareNextReader(request: .passStart)
         startFeeding()
+        armCutDip()
+        // A jump during a hold (a deferred cut after a wake): the count and
+        // the cap belong to the new reader.
+        if flushDisplayBuffer, firstFramesHold != nil { beginFirstFramesHold() }
 
         // Audio follows the swap: flush path re-anchors at the reset
         // timeline; the gapless path queues the new video's audio behind
@@ -2399,6 +3641,7 @@ final class VideoRenderer: @unchecked Sendable {
     /// feed, so a stalled or removed layer can't freeze the others — and
     /// there's no handoff to elect on disconnect.
     private func startFeeding() {
+        feedPendingResume = false
         for layer in subscribers {
             registerFeed(on: layer)
         }
@@ -2548,9 +3791,15 @@ final class VideoRenderer: @unchecked Sendable {
         }
     }
 
+    /// Not a layer another renderer has claimed since: its request there is
+    /// that renderer's (`DisplayLayerFeedOwners`), and our `removeSubscriber`
+    /// for it is still on its way.
     private func stopFeedingAll() {
+        let me = ObjectIdentifier(self)
         for layer in subscribers {
-            layer.sampleBufferRenderer.stopRequestingMediaData()
+            DisplayLayerFeedOwners.shared.ifOwner(layer: ObjectIdentifier(layer), owner: me) {
+                layer.sampleBufferRenderer.stopRequestingMediaData()
+            }
         }
     }
 
@@ -2569,6 +3818,18 @@ final class VideoRenderer: @unchecked Sendable {
     private func resetCatchUpWatermarks() {
         lastEnqueuedPTS.removeAll()
         lastFanoutPTS = .invalid
+        // The same timeline reset: the old one's frame times and boundaries mean nothing now.
+        lastSourceFrame = nil
+        blendCuts.removeAll()
+        landingPresenter.flush()
+        // A timer set for a time on the old timeline would never fire, and a dip on its way
+        // to a cut there would never reach it: the one is set again by the next arming, the
+        // other eases back up from here.
+        parkCutDipTimer()
+        cutDipDecidedFor = nil
+        if cutDip != nil, cutDipCrossedAt == nil { cutDipCrossedAt = CACurrentMediaTime() }
+        // Nor does a landing planned on it: its stop is a time that will not come.
+        if crossfadeLanding != nil { abandonCrossfadeLanding("the timeline restarted") }
     }
 
     /// Timeline window for ring replays into a fresh/flushed layer: only
@@ -2651,7 +3912,13 @@ final class VideoRenderer: @unchecked Sendable {
         // not even a stopRequestingMediaData on them.
         guard !isAbandoned else { return }
         guard isRunning, !subscribers.isEmpty, !feedSuspended else {
-            driver.stopRequestingMediaData()
+            // Only a layer that is still ours: one already removed was
+            // stopped then (or left alone, taken by another renderer).
+            if let layer = subscribers.first(where: { $0.sampleBufferRenderer === driver }) {
+                DisplayLayerFeedOwners.shared.ifOwner(layer: ObjectIdentifier(layer), owner: ObjectIdentifier(self)) {
+                    driver.stopRequestingMediaData()
+                }
+            }
             return
         }
         // Every pass refreshes the off-queue mirror (lastSample, ptsOffset,
@@ -2681,7 +3948,14 @@ final class VideoRenderer: @unchecked Sendable {
 
         catchUpLaggards()
 
+        // Set when the clock held for first frames is to start: the pump
+        // leaves its loop and comes back behind that start.
+        var yieldsToFirstFrames = false
         while driver.isReadyForMoreMediaData {
+            if firstFramesDeadlinePassed() {
+                yieldsToFirstFrames = true
+                break
+            }
             let next = blockingCopyNext()
             // Replaced while that read was blocked: whatever it returned
             // is dropped, and the layers (now fed by the replacement) are
@@ -2710,6 +3984,7 @@ final class VideoRenderer: @unchecked Sendable {
             let adjusted = offsetTimingForLoop(sample)
 
             let pts = CMSampleBufferGetPresentationTimeStamp(adjusted)
+            noteSourceFrame(adjusted, pts: pts)
             // Bounded loop: the entry's budget ends inside this pass — stop
             // feeding at the cut and swap exactly like a clean EOF (gapless
             // base at the last enqueued end, ghost transition armed there).
@@ -2806,6 +4081,7 @@ final class VideoRenderer: @unchecked Sendable {
             lastSample = adjusted
             if CMSampleBufferGetImageBuffer(adjusted) != nil {
                 transition.noteEnqueued(adjusted, pts: pts)
+                if firstFramesHold != nil, noteFirstFramesFed() { yieldsToFirstFrames = true }
             } else if !warnedCompressedSamples {
                 warnedCompressedSamples = true
                 debugLog("⚠️ [Renderer] compressed sample reached the pump (no image buffer) — presenters cannot show these")
@@ -2818,7 +4094,23 @@ final class VideoRenderer: @unchecked Sendable {
                 debugLog("🐕 [Renderer] pump recovered after reader rebuild (attempt #\(wdAttempt))")
                 wdAttempt = 0
             }
+            if yieldsToFirstFrames { break }
         }
+        if yieldsToFirstFrames {
+            // The clock's start is queued; the feed goes on behind it. Left
+            // in the loop, the next read (which may block) held both the
+            // start and the cap's timer back on this queue.
+            queue.async { [weak self] in
+                guard let self, isRunning,
+                      subscribers.contains(where: { $0.sampleBufferRenderer === driver }) else { return }
+                pumpFrames(driver: driver)
+            }
+            return
+        }
+        // Out of the loop because the layer stopped asking: with the clock
+        // held its queue is full and this callback will not come again
+        // until the clock moves.
+        if firstFramesHold != nil { noteFirstFramesQueueFull() }
     }
 
     /// Refresh-cap thinning: should this decoded sample be dropped
@@ -3026,8 +4318,16 @@ final class VideoRenderer: @unchecked Sendable {
         // be catching. This phase reads only lock-protected markers.
         runPumpWatchdogOffQueue()
         queue.async { [weak self] in
-            guard let self,
-                  isRunning,
+            guard let self else { return }
+            // Belt for the first-frames hold: its cap has a timer and a
+            // check in the pump; a hold still there past the cap would be a
+            // wallpaper that never starts, which the check below (running
+            // clocks only) cannot see.
+            if isRunning, let hold = firstFramesHold, hold.startQueued == nil,
+               case .expired = hold.check(now: CACurrentMediaTime()) {
+                releaseFirstFramesHold(hold.check(now: CACurrentMediaTime()))
+            }
+            guard isRunning,
                   !isPaused,
                   !subscribers.isEmpty,
                   currentReader != nil,
@@ -3059,6 +4359,25 @@ final class VideoRenderer: @unchecked Sendable {
         // vsync, and syncing onto the renderer queue made every poll
         // wait out whole decode batches (2026-07-24 profile). The ring
         // read is lock-guarded inside the coordinator.
+        guard landingPresenter.noteAsked(at: CACurrentMediaTime()) else {
+            return transition.presentingSample().flatMap { CMSampleBufferGetImageBuffer($0) }
+        }
+        // A cross-fade landing: the frame on screen mixed with the next one, by how far the
+        // clock is between them. Made off this thread; nil means show the frame as it is.
+        let pair = transition.bracketingSamples()
+        func frame(_ sample: CMSampleBuffer?) -> SlowdownLandingPresenter.Frame? {
+            guard let sample, let buffer = CMSampleBufferGetImageBuffer(sample) else { return nil }
+            return .init(time: CMSampleBufferGetPresentationTimeStamp(sample).seconds, buffer: buffer)
+        }
+        return landingPresenter.frame(current: frame(pair.current), next: frame(pair.next), clock: pair.now.seconds,
+                                      rate: Double(CMTimebaseGetRate(timebase)), following: frame(pair.following))
+            ?? transition.presentingSample().flatMap { CMSampleBufferGetImageBuffer($0) }
+    }
+
+    /// The frame of the video on screen, never the in-between picture a landing is showing
+    /// in its place: for saved snapshots and anything that samples the picture (menu bar).
+    /// Not counted as a presenter asking (`SlowdownLandingPresenter.lastAsked`).
+    func snapshotImageBuffer() -> CVPixelBuffer? {
         transition.presentingSample().flatMap { CMSampleBufferGetImageBuffer($0) }
     }
 
@@ -3068,11 +4387,24 @@ final class VideoRenderer: @unchecked Sendable {
     /// CIContext). No AVFoundation reader involved — safe while the pump
     /// is wedged, and the rung the snapshot XPC tries before anything
     /// that could open a decoder session.
+    ///
+    /// The frame ON SCREEN first, the newest decoded one only when the
+    /// screen's gives none (`SavedPictureRule.picture`): the newest decoded
+    /// frame runs about three frames ahead of the screen.
     func captureFromLastSample() -> CGImage? {
-        guard let recent = published.withLockUnchecked({ $0.lastSample }),
-              let pixelBuffer = CMSampleBufferGetImageBuffer(recent) else { return nil }
+        guard let pixelBuffer = SavedPictureRule.picture(onScreen: transition.presentingSample(),
+                                                         newestDecoded: published.withLockUnchecked({ $0.lastSample }),
+                                                         { CMSampleBufferGetImageBuffer($0) }) else { return nil }
+        return Self.picture(of: pixelBuffer)
+    }
+
+    /// A CGImage of one decoded frame, whatever its pixel format (the
+    /// vImage blit in `bgraCGImage` handles 8-bit BGRA only; every 4K
+    /// video decodes to 10-bit). The saved picture goes through here so it
+    /// is the SAME frame the position was read for.
+    static func picture(of pixelBuffer: CVPixelBuffer) -> CGImage? {
         let ci = CIImage(cvPixelBuffer: pixelBuffer)
-        return Self.snapshotContext.createCGImage(ci, from: ci.extent)
+        return snapshotContext.createCGImage(ci, from: ci.extent)
     }
 
     func captureCurrentFrame() async -> CGImage? {

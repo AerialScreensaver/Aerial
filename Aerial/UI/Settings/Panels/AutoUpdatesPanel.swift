@@ -15,6 +15,15 @@ enum UpdateCheckFrequency: String, CaseIterable {
     case weekly = "Weekly"
     case never = "Never"
 
+    var displayName: String {
+        switch self {
+        case .hourly: return String(localized: "Hourly")
+        case .daily: return String(localized: "Daily")
+        case .weekly: return String(localized: "Weekly")
+        case .never: return String(localized: "Never")
+        }
+    }
+
     var interval: TimeInterval {
         switch self {
         case .hourly: return 3600
@@ -36,6 +45,14 @@ enum AutoInstallMode: String, CaseIterable {
     case off = "Off"
     case onQuit = "On Quit"
     case immediately = "Immediately"
+
+    var displayName: String {
+        switch self {
+        case .off: return String(localized: "Off")
+        case .onQuit: return String(localized: "On Quit")
+        case .immediately: return String(localized: "Immediately")
+        }
+    }
 }
 
 struct AutoUpdatesPanel: View {
@@ -70,7 +87,7 @@ struct AutoUpdatesPanel: View {
                             Spacer()
                             Picker("", selection: $checkFrequency) {
                                 ForEach(UpdateCheckFrequency.allCases, id: \.self) { freq in
-                                    Text(freq.rawValue).tag(freq)
+                                    Text(freq.displayName).tag(freq)
                                 }
                             }
                             .pickerStyle(.segmented)
@@ -91,7 +108,7 @@ struct AutoUpdatesPanel: View {
                             Spacer()
                             Picker("", selection: $autoInstallMode) {
                                 ForEach(AutoInstallMode.allCases, id: \.self) { mode in
-                                    Text(mode.rawValue).tag(mode)
+                                    Text(mode.displayName).tag(mode)
                                 }
                             }
                             .pickerStyle(.segmented)
@@ -149,7 +166,7 @@ struct AutoUpdatesPanel: View {
                             Text("Channel")
                                 .font(.system(size: 13))
                             Spacer()
-                            Text(betaUpdates ? "Beta" : "Stable")
+                            Text(betaUpdates ? String(localized: "Beta") : String(localized: "Stable"))
                                 .font(.system(size: 13, weight: .medium))
                                 .foregroundColor(betaUpdates ? .orange : .secondary)
                         }

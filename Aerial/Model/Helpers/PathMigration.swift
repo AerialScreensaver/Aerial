@@ -218,7 +218,7 @@ struct PathMigration {
         // MOVE Cache/ directory
         let cachePath = containerPath + "/Cache"
         if fileManager.fileExists(atPath: cachePath) {
-            progress("Moving Cache directory...")
+            progress(String(localized: "Moving Cache directory..."))
             debugLog("🚚 Migration: Moving Cache/")
 
             let targetCachePath = targetPath + "/Cache"
@@ -235,7 +235,7 @@ struct PathMigration {
         // MOVE Thumbnails/ directory
         let thumbnailsPath = containerPath + "/Thumbnails"
         if fileManager.fileExists(atPath: thumbnailsPath) {
-            progress("Moving Thumbnails directory...")
+            progress(String(localized: "Moving Thumbnails directory..."))
             debugLog("🚚 Migration: Moving Thumbnails/")
 
             let targetThumbnailsPath = targetPath + "/Thumbnails"
@@ -249,7 +249,7 @@ struct PathMigration {
         }
 
         // MOVE all source directories to Sources/
-        progress("Moving source directories...")
+        progress(String(localized: "Moving source directories..."))
         let contents = try fileManager.contentsOfDirectory(atPath: containerPath)
 
         for item in contents {
@@ -262,7 +262,7 @@ struct PathMigration {
                !skipping.contains(item) {
 
                 debugLog("🚚 Migration: Moving source \(item)")
-                progress("Moving source: \(item)...")
+                progress(String(localized: "Moving source: \(item)..."))
 
                 let targetSourcePath = targetPath + "/Sources/" + item
                 if fileManager.fileExists(atPath: targetSourcePath) {
@@ -296,7 +296,7 @@ struct PathMigration {
         migrationLog.append("Migration started: \(Date())")
 
         do {
-            progressCallback("Creating directory structure...")
+            progressCallback(String(localized: "Creating directory structure..."))
             try ensureUnifiedLayout(targetPath: targetPath, log: &migrationLog)
             if containerDataExists() {
                 try moveContainerContents(from: getContainerPath(), to: targetPath, log: &migrationLog, progress: progressCallback)
@@ -308,19 +308,19 @@ struct PathMigration {
             let logContent = migrationLog.joined(separator: "\n")
             try? logContent.write(toFile: logPath, atomically: true, encoding: .utf8)
             DispatchQueue.main.async {
-                completion(.failure(error: "Migration failed with error:\n\(error.localizedDescription)\n\nError log saved to:\n\(logPath)", log: logContent))
+                completion(.failure(error: String(localized: "Migration failed with error:\n\(error.localizedDescription)\n\nError log saved to:\n\(logPath)"), log: logContent))
             }
             return
         }
 
         importLegacyCustomCache(folder: folder)
         let present = fileManager.fileExists(atPath: folder)
-        progressCallback(present ? "Moving videos from \(folder)…" : "Drive not connected — nothing to move")
+        progressCallback(present ? String(localized: "Moving videos from \(folder)…") : String(localized: "Drive not connected — nothing to move"))
         let logSoFar = migrationLog
         Task {
             let outcome = await LegacyExternalCacheMigration.moveToDefaultLocation(folder: folder, notifyConsumers: false) { step in
                 if case .moving(let done, let total) = step, total > 0 {
-                    progressCallback("Moving videos… \(done)/\(total)")
+                    progressCallback(String(localized: "Moving videos… \(done)/\(total)"))
                 }
             }
             var log = logSoFar
@@ -332,15 +332,17 @@ struct PathMigration {
 
             let result: MigrationResult
             if outcome.failed > 0 {
-                result = .failure(error: "\(outcome.failed) video(s) could not be moved and stay in \(folder) — see Logs/migration.log.", log: logContent)
+                result = .failure(error: String(localized: "\(outcome.failed) video(s) could not be moved and stay in \(folder) — see Logs/migration.log."), log: logContent)
             } else if !present {
-                result = .success(summary: "The drive holding \(folder) isn't connected — nothing was moved. Aerial 4 uses the default cache and downloads videos again as needed.")
+                result = .success(summary: String(localized: "The drive holding \(folder) isn't connected — nothing was moved. Aerial 4 uses the default cache and downloads videos again as needed."))
             } else {
-                var summary = "Moved \(outcome.moved) video\(outcome.moved == 1 ? "" : "s") from\n\(folder)\nto \(Cache.defaultCachePath)."
+                var summary = outcome.moved == 1
+                    ? String(localized: "Moved \(outcome.moved) video from\n\(folder)\nto \(Cache.defaultCachePath).")
+                    : String(localized: "Moved \(outcome.moved) videos from\n\(folder)\nto \(Cache.defaultCachePath).")
                 if outcome.alreadyInImage > 0 {
-                    summary += " \(outcome.alreadyInImage) were already there."
+                    summary += String(localized: " \(outcome.alreadyInImage) were already there.")
                 }
-                summary += "\n\nThumbnails and source folders were left in \(root); delete that folder once you're happy with Aerial 4."
+                summary += String(localized: "\n\nThumbnails and source folders were left in \(root); delete that folder once you're happy with Aerial 4.")
                 result = .success(summary: summary)
             }
             DispatchQueue.main.async { completion(result) }
@@ -360,12 +362,12 @@ struct PathMigration {
         migrationLog.append("Migration started: \(Date())")
 
         do {
-            progressCallback("Creating directory structure...")
+            progressCallback(String(localized: "Creating directory structure..."))
             try ensureUnifiedLayout(targetPath: targetPath, log: &migrationLog)
             try moveContainerContents(from: containerPath, to: targetPath, log: &migrationLog, progress: progressCallback)
 
             // Migrate Companion settings from UserDefaults to companion.json
-            progressCallback("Migrating Aerial settings...")
+            progressCallback(String(localized: "Migrating Aerial settings..."))
             let settingsMigrated = migrateCompanionSettings(targetPath: targetPath, migrationLog: &migrationLog, shouldMigrate: true)
             if settingsMigrated {
                 migrationLog.append("✓ Migrated Aerial settings to companion.json")
@@ -380,7 +382,7 @@ struct PathMigration {
 
             debugLog("🚚 Migration: Complete!")
 
-            let summary = """
+            let summary = String(localized: """
             Migration completed successfully!
 
             Moved \(migrationLog.count - 1) items to /Users/Shared/Aerial/
@@ -389,7 +391,7 @@ struct PathMigration {
             \(containerPath)
 
             can now be safely deleted if desired.
-            """
+            """)
 
             completion(.success(summary: summary))
 
@@ -402,7 +404,7 @@ struct PathMigration {
             let logContent = migrationLog.joined(separator: "\n")
             try? logContent.write(toFile: logPath, atomically: true, encoding: .utf8)
 
-            let errorMessage = """
+            let errorMessage = String(localized: """
             Migration failed with error:
             \(error.localizedDescription)
 
@@ -410,7 +412,7 @@ struct PathMigration {
             \(logPath)
 
             Some files may have been moved. Please check the log for details.
-            """
+            """)
 
             completion(.failure(error: errorMessage, log: logContent))
         }
@@ -438,11 +440,11 @@ struct PathMigration {
         migrationLog.append("source: \(source)")
 
         do {
-            progressCallback("Creating directory structure...")
+            progressCallback(String(localized: "Creating directory structure..."))
             try ensureUnifiedLayout(targetPath: targetPath, log: &migrationLog)
 
             if case .found(let loaded) = LegacySaverPrefs.load(candidates: LegacyContainerAccess.stagedPrefsCandidates(for: stagingPath)) {
-                progressCallback("Importing Aerial 3 settings...")
+                progressCallback(String(localized: "Importing Aerial 3 settings..."))
                 if let folder = loaded.prefs.importableCacheFolder() {
                     importLegacyCustomCache(folder: folder)
                     migrationLog.append("✓ Imported 3.x custom cache location \(folder)")
@@ -467,7 +469,7 @@ struct PathMigration {
             try moveContainerContents(from: source, to: targetPath, skipping: ["Preferences"],
                                       log: &migrationLog, progress: progressCallback)
 
-            progressCallback("Migrating Aerial settings...")
+            progressCallback(String(localized: "Migrating Aerial settings..."))
             migrateCompanionSettings(targetPath: targetPath, migrationLog: &migrationLog, shouldMigrate: true)
 
             // The nested Aerial/ folder first, then the staging folder.
@@ -482,10 +484,12 @@ struct PathMigration {
             debugLog("🚚 Migration: staged move complete, staging removed=\(stagingRemoved)")
 
             let moved = migrationLog.filter { $0.hasPrefix("✓ Moved") }.count
-            var summary = "Moved \(moved) item\(moved == 1 ? "" : "s") from Aerial-migrate to /Users/Shared/Aerial."
+            var summary = moved == 1
+                ? String(localized: "Moved \(moved) item from Aerial-migrate to /Users/Shared/Aerial.")
+                : String(localized: "Moved \(moved) items from Aerial-migrate to /Users/Shared/Aerial.")
             summary += stagingRemoved
-                ? " The staging folder was removed."
-                : " Some files are still in \(stagingPath) — check them, then delete the folder."
+                ? String(localized: " The staging folder was removed.")
+                : String(localized: " Some files are still in \(stagingPath) — check them, then delete the folder.")
             completion(.success(summary: summary))
         } catch {
             errorLog("🚚 Migration: Failed - \(error.localizedDescription)")
@@ -493,7 +497,7 @@ struct PathMigration {
             let logPath = targetPath + "/Logs/migration-error.log"
             let logContent = migrationLog.joined(separator: "\n")
             try? logContent.write(toFile: logPath, atomically: true, encoding: .utf8)
-            let errorMessage = """
+            let errorMessage = String(localized: """
             Migration failed with error:
             \(error.localizedDescription)
 
@@ -501,7 +505,7 @@ struct PathMigration {
             \(logPath)
 
             Some files may have been moved. Please check the log for details.
-            """
+            """)
             completion(.failure(error: errorMessage, log: logContent))
         }
     }
@@ -577,7 +581,7 @@ struct PathMigration {
         try? fileManager.createDirectory(atPath: targetPath + "/My Videos", withIntermediateDirectories: true, attributes: nil)
 
         DispatchQueue.main.async {
-            completion(.success(summary: "Starting fresh! Your old data has been left untouched in the container."))
+            completion(.success(summary: String(localized: "Starting fresh! Your old data has been left untouched in the container.")))
         }
     }
 
@@ -602,7 +606,7 @@ struct PathMigration {
         try? fileManager.createDirectory(atPath: targetPath + "/My Videos", withIntermediateDirectories: true, attributes: nil)
 
         // Step 2: delete the legacy container if it exists.
-        DispatchQueue.main.async { progressCallback("Reclaiming disk space…") }
+        DispatchQueue.main.async { progressCallback(String(localized: "Reclaiming disk space…")) }
         let containerPath = getContainerPath()
         if fileManager.fileExists(atPath: containerPath) {
             do {
@@ -616,7 +620,7 @@ struct PathMigration {
         }
 
         DispatchQueue.main.async {
-            completion(.success(summary: "Starting fresh — old Aerial data has been removed to reclaim disk space."))
+            completion(.success(summary: String(localized: "Starting fresh — old Aerial data has been removed to reclaim disk space.")))
         }
     }
 
@@ -632,10 +636,10 @@ struct PathMigration {
 
         // The 3.x cache folder becomes the 4.x custom location; the rest of
         // the 3.x root (and the container, if any) is left alone.
-        var summary = "Continuing with your custom cache location."
+        var summary = String(localized: "Continuing with your custom cache location.")
         if let folder = legacyCustomCacheFolder {
             importLegacyCustomCache(folder: folder)
-            summary = "Aerial keeps playing from\n\(folder)."
+            summary = String(localized: "Aerial keeps playing from\n\(folder).")
         }
 
         // Create companion.json with settings (migrate if they exist, otherwise use defaults)
@@ -684,7 +688,7 @@ struct PathMigration {
         }
 
         let size = getContainerDataSize()
-        let sizeString = String(format: "%.1f GB", size)
+        let sizeString = "\(OverlayNumberFormat.decimal(Double(size), places: 1)) GB"
 
         return """
         We found \(sizeString) of Aerial data in the legacy container.

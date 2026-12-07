@@ -52,7 +52,7 @@ final class AppPresentationController: NSObject {
     /// Set when the app became `.regular` AFTER AppKit finished
     /// launching (live switch, or the willFinishLaunching hook not
     /// firing). AppKit then doesn't install our main menu until the app
-    /// is re-activated from another app — see `bounceActivation()`.
+    /// is re-activated from another app — see `bounceActivation(for:)`.
     private var needsActivationBounce = false
 
     // Menu-bar presentation: status item + popover
@@ -208,18 +208,23 @@ final class AppPresentationController: NSObject {
     /// after launch once it has been activated from ANOTHER app (until
     /// then the menu bar keeps showing the previous app's menus). Yield to
     /// Finder for a beat, then take activation back.
-    private func bounceActivation() {
+    private func bounceActivation(for key: WindowFronting.Key) {
         needsActivationBounce = false
         guard let finder = NSRunningApplication.runningApplications(withBundleIdentifier: "com.apple.finder").first else {
-            NSApp.activate(ignoringOtherApps: true)
+            MainActor.assumeIsolated { WindowFronting.shared.request(key) }
             return
         }
-        debugLog("🪟 activation bounce via Finder")
+        debugLog("🪟 activation bounce via Finder (for \(key.rawValue))")
+        // Show the window before yielding, and front the window that was
+        // ASKED FOR afterwards. This used to front the Library every
+        // time, which put it over a Settings window opened while the
+        // bounce was still owed. The token drops the delayed front when
+        // the user asks for another window or closes this one meanwhile.
+        let token = MainActor.assumeIsolated { WindowFronting.shared.prepareDeferredRequest(key) }
         NSApp.yieldActivation(to: finder)
         finder.activate(from: .current, options: [])
-        DispatchQueue.main.asyncAfter(deadline: .now() + 0.15) { [weak self] in
-            NSApp.activate(ignoringOtherApps: true)
-            self?.libraryWindow?.makeKeyAndOrderFront(nil)
+        DispatchQueue.main.asyncAfter(deadline: .now() + 0.15) {
+            MainActor.assumeIsolated { WindowFronting.shared.completeDeferredRequest(key, token: token) }
         }
     }
 
@@ -238,6 +243,7 @@ final class AppPresentationController: NSObject {
     func registerLibraryWindow(_ window: NSWindow) {
         guard libraryWindow !== window else { return }
         libraryWindow = window
+        MainActor.assumeIsolated { WindowFronting.shared.register(window, as: .library) }
         debugLog("🪟 Video Library window registered (identifier=\(window.identifier?.rawValue ?? "nil"))")
 
         // Restore the last frame now (window under construction, not yet
@@ -311,16 +317,13 @@ final class AppPresentationController: NSObject {
         debugLog("🪟 openVideoLibrary(\(reason)) action=\(openWindowAction != nil) window=\(libraryWindow != nil)")
         if let openWindowAction {
             openWindowAction(id: "videoBrowser")
-        } else if let libraryWindow {
-            libraryWindow.makeKeyAndOrderFront(nil)
-        } else {
+        } else if libraryWindow == nil {
             errorLog("🪟 cannot open the Video Library — no openWindow action registered yet")
             return
         }
-        // Make it key, not just ordered front: WindowContentGate remounts
-        // the dismounted content on didBecomeKey.
-        libraryWindow?.makeKeyAndOrderFront(nil)
-        activateForWindow()
+        // Fronting makes it key, not just ordered front: WindowContentGate
+        // remounts the dismounted content on didBecomeKey.
+        front(.library)
     }
 
     func openSettings() {
@@ -329,18 +332,23 @@ final class AppPresentationController: NSObject {
             return
         }
         MainActor.assumeIsolated { SettingsWindowController.show(via: openWindowAction) }
-        activateForWindow()
+        // `show` fronts Settings itself. Only this path (Dock menu, the
+        // app menu) also takes an owed activation bounce; the bounce's
+        // deferred request supersedes that one.
+        if needsActivationBounce { bounceActivation(for: .settings) }
     }
 
     func showAbout() {
         infoWindowController.showAboutWindow()
     }
 
-    private func activateForWindow() {
+    /// Activate the app and bring a scene window to the front, taking an
+    /// owed activation bounce first. Call right after the scene request.
+    private func front(_ key: WindowFronting.Key) {
         if needsActivationBounce {
-            bounceActivation()
+            bounceActivation(for: key)
         } else {
-            NSApp.activate(ignoringOtherApps: true)
+            MainActor.assumeIsolated { WindowFronting.shared.request(key) }
         }
     }
 
@@ -378,21 +386,20 @@ final class AppPresentationController: NSObject {
         }
 
         let alert = NSAlert()
-        alert.messageText = "Quit Aerial?"
-        alert.informativeText = """
+        alert.messageText = String(localized: "Quit Aerial?")
+        alert.informativeText = String(localized: """
             Your wallpaper and screensaver keep running — they live in a macOS extension, not in this app.
 
             Quitting Aerial stops what the app itself takes care of in the background: video downloads, automatic pause when windows cover the wallpaper, live overlay data (weather, now playing) and keyboard shortcuts.
 
             You can close the window instead and keep Aerial running in the Dock.
-            """
-        alert.addButton(withTitle: "Quit")
-        alert.addButton(withTitle: "Close Window Instead")
+            """)
+        alert.addButton(withTitle: String(localized: "Quit"))
+        alert.addButton(withTitle: String(localized: "Close Window Instead"))
         alert.showsSuppressionButton = true
-        alert.suppressionButton?.title = "Don't ask again"
+        alert.suppressionButton?.title = String(localized: "Don't ask again")
         alert.suppressionButton?.state = .on
-        NSApp.activate(ignoringOtherApps: true)
-        let response = alert.runModal()
+        let response = WindowFronting.runModalFronted(alert)
         if alert.suppressionButton?.state == .on {
             Preferences.dockQuitExplained = true
         }
@@ -424,14 +431,14 @@ final class AppPresentationController: NSObject {
             return item
         }
 
-        menu.addItem(item(paused ? "Resume Wallpaper" : "Pause Wallpaper", #selector(dockTogglePause(_:)), enabled: running))
-        menu.addItem(item("Next Video", #selector(dockNextVideo(_:)), enabled: running))
-        menu.addItem(item("Previous Video", #selector(dockPreviousVideo(_:)), enabled: running))
+        menu.addItem(item(paused ? String(localized: "Resume Wallpaper") : String(localized: "Pause Wallpaper"), #selector(dockTogglePause(_:)), enabled: running))
+        menu.addItem(item(String(localized: "Next Video"), #selector(dockNextVideo(_:)), enabled: running))
+        menu.addItem(item(String(localized: "Previous Video"), #selector(dockPreviousVideo(_:)), enabled: running))
         menu.addItem(.separator())
-        menu.addItem(item("Start Screensaver", #selector(dockStartScreensaver(_:))))
+        menu.addItem(item(String(localized: "Start Screensaver"), #selector(dockStartScreensaver(_:))))
         menu.addItem(.separator())
-        menu.addItem(item("Open Video Library", #selector(dockOpenLibrary(_:))))
-        menu.addItem(item("Settings…", #selector(dockOpenSettings(_:))))
+        menu.addItem(item(String(localized: "Open Video Library"), #selector(dockOpenLibrary(_:))))
+        menu.addItem(item(String(localized: "Settings…"), #selector(dockOpenSettings(_:))))
         return menu
     }
 
@@ -542,11 +549,20 @@ final class AppPresentationController: NSObject {
                 self?.closePopover(sender: nil)
             }
         )
-        popover.contentViewController = NSHostingController(rootView: popoverView)
+        // The hosting controller reports its content's size, so the popover
+        // follows content changes while it is open (`showPopover` sizes it
+        // for the opening).
+        let host = NSHostingController(rootView: popoverView)
+        host.sizingOptions = [.preferredContentSize]
+        popover.contentViewController = host
 
         // Common popover configuration
         popover.behavior = .transient
         popover.animates = false  // Disable animation for instant opening
+        // The content reaches under the pointer, so the solid background
+        // fills it too (`MainPopoverView`); the safe area keeps the layout
+        // clear of it.
+        popover.hasFullSizeContent = true
 
         // Content-dismount gate: MainPopoverView unmounts its whole
         // tree while closed (see PopoverVisibility). didClose is the
@@ -581,6 +597,16 @@ final class AppPresentationController: NSObject {
             // the real tree (the closed popover keeps only a
             // placeholder — see PopoverVisibility).
             PopoverVisibility.shared.isShown = true
+        }
+
+        // Size the popover for its content before it is placed. Placed at
+        // the closed placeholder's size, it then grew and ended up off
+        // centre from its status item (from the Magic Window Air fork,
+        // which measured about 70 pt).
+        if let view = popover.contentViewController?.view {
+            view.layoutSubtreeIfNeeded()
+            let size = view.fittingSize
+            if size.width > 0, size.height > 0 { popover.contentSize = size }
         }
 
         popover.show(relativeTo: button.bounds, of: button, preferredEdge: NSRectEdge.minY)

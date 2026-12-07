@@ -51,7 +51,11 @@ enum PlaybackSelection {
 enum SubscriberLayerHandover {
     /// Incoming engine, before its first enqueue. `timebase` nil = the
     /// engine does not pace the layer (live).
-    static func adopt(_ layer: AVSampleBufferDisplayLayer, timebase: CMTimebase?) {
+    /// `owner` (the engine) claims the layer first, so the engine it leaves,
+    /// whose release may still be on its way on another queue, no longer
+    /// cancels, flushes or unslaves it (`DisplayLayerFeedOwners`).
+    static func adopt(_ layer: AVSampleBufferDisplayLayer, timebase: CMTimebase?, owner: AnyObject) {
+        DisplayLayerFeedOwners.shared.claim(layer: ObjectIdentifier(layer), owner: ObjectIdentifier(owner))
         layer.sampleBufferRenderer.flush()
         layer.controlTimebase = timebase
     }
@@ -60,10 +64,20 @@ enum SubscriberLayerHandover {
     /// the one this engine slaved the layer to (nil for live): it is
     /// cleared only while still installed, so a late release never
     /// unslaves a layer the next file engine already adopted.
-    static func release(_ layer: AVSampleBufferDisplayLayer, from timebase: CMTimebase?) {
-        layer.sampleBufferRenderer.flush()
-        if let timebase, layer.controlTimebase === timebase {
-            layer.controlTimebase = nil
+    ///
+    /// Nothing is done, and false returned, when another engine has claimed
+    /// the layer since: `stop` (cancelling the layer's request for frames)
+    /// would end that engine's feed, and the flush would drop its frames.
+    /// The check and the three steps run under one lock.
+    @discardableResult
+    static func release(_ layer: AVSampleBufferDisplayLayer, from timebase: CMTimebase?, owner: AnyObject,
+                        stop: () -> Void = {}) -> Bool {
+        DisplayLayerFeedOwners.shared.release(layer: ObjectIdentifier(layer), owner: ObjectIdentifier(owner)) {
+            stop()
+            layer.sampleBufferRenderer.flush()
+            if let timebase, layer.controlTimebase === timebase {
+                layer.controlTimebase = nil
+            }
         }
     }
 }
@@ -100,6 +114,9 @@ protocol PlaybackRenderer: AnyObject {
     // Live config
     func setNominalRate(_ rate: Double)
     func setTransitionConfig(_ config: TransitionConfig)
+    /// Motion smoothing (videos under 240 FPS) was switched or its method
+    /// changed in Settings.
+    func motionSmoothingSettingsDidChange()
     /// Play the video's own audio track. `enabled` arrives with the
     /// audio-owner policy already folded in (exactly one renderer gets
     /// true); the engine still gates on its own state (rate 1.0, not
@@ -125,6 +142,11 @@ protocol PlaybackRenderer: AnyObject {
     // yet). File engine answers from the presenting ring's timebase
     // pick; live engine answers with its latest bridged frame.
     func presentingImageBuffer() -> CVPixelBuffer?
+    /// The frame of the video on screen for anything that is not the
+    /// on-screen presenter (saved snapshots, the menu bar samplers). The
+    /// file engine never answers with a motion-smoothing in-between
+    /// picture here, and the ask is not counted as a presenter drawing.
+    func snapshotImageBuffer() -> CVPixelBuffer?
 
     // Status / diagnostics
     var currentAssetURL: URL { get }

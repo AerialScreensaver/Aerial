@@ -138,7 +138,7 @@ struct WeatherOverlayView: View {
                                     Image(systemName: "humidity")
                                         .font(.system(size: fontSize / 2.8))
 
-                                    Text("\(Int(main.humidity))%")
+                                    Text(verbatim: OverlayNumberFormat.percent(Int(main.humidity)))
                                         .font(weatherFont(size: fontSize / 2.2))
                                 }
                             }
@@ -235,7 +235,7 @@ struct WeatherOverlayView: View {
                 .opacity(0.7)
 
             if viewConfig.showHumidity, let humidity = hour.main?.humidity {
-                Text("\(humidity)%")
+                Text(verbatim: OverlayNumberFormat.percent(humidity))
                     .font(colFont)
                     .opacity(0.7)
             }
@@ -279,7 +279,7 @@ struct WeatherOverlayView: View {
                 .opacity(0.7)
 
             if viewConfig.showHumidity, let humidity = midpoint.main?.humidity {
-                Text("\(humidity)%")
+                Text(verbatim: OverlayNumberFormat.percent(humidity))
                     .font(colFont)
                     .opacity(0.7)
             }
@@ -343,7 +343,7 @@ struct WeatherOverlayView: View {
 
     private func formatTemp(_ temp: Double) -> String {
         if viewConfig.isCelsius {
-            return "\(temp.rounded(toPlaces: 1))°"
+            return "\(OverlayNumberFormat.decimal(temp.rounded(toPlaces: 1), places: 1))°"
         } else {
             let f = temp * 9.0 / 5.0 + 32.0
             return "\(Int(f.rounded()))°"
@@ -399,26 +399,14 @@ struct WeatherOverlayView: View {
     private func dayString(from timestamp: Int?) -> String {
         guard let timestamp = timestamp else { return "" }
         let date = Date(timeIntervalSince1970: Double(timestamp))
-        let formatter = DateFormatter()
-        var locale = Locale(identifier: (Locale.preferredLanguages.first ?? "en"))
-        if PrefsAdvanced.ciOverrideLanguage != "" {
-            locale = Locale(identifier: PrefsAdvanced.ciOverrideLanguage)
-        }
-        formatter.locale = locale
-        formatter.dateFormat = "E"
+        let formatter = OverlayFormatters.date(format: "E", locale: overlayDisplayLocale())
         return formatter.string(from: date)
     }
 
     private func hourString(from timestamp: Int?) -> String {
         guard let timestamp = timestamp else { return "" }
         let date = Date(timeIntervalSince1970: Double(timestamp))
-        let formatter = DateFormatter()
-        var locale = Locale(identifier: (Locale.preferredLanguages.first ?? "en"))
-        if PrefsAdvanced.ciOverrideLanguage != "" {
-            locale = Locale(identifier: PrefsAdvanced.ciOverrideLanguage)
-        }
-        formatter.locale = locale
-        formatter.dateFormat = "HH"
+        let formatter = OverlayFormatters.date(format: "HH", locale: overlayDisplayLocale())
         return formatter.string(from: date) + "h"
     }
 }

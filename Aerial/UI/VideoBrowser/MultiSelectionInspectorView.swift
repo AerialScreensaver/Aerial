@@ -78,7 +78,7 @@ struct MultiSelectionInspectorView: View {
                     PrefsVideos.favorites = favs
                     state.refreshTrigger += 1
                 }) {
-                    Label(allFavorited ? "Unfavorite All" : "Favorite All",
+                    Label(allFavorited ? String(localized: "Unfavorite All") : String(localized: "Favorite All"),
                           systemImage: allFavorited ? "star.slash" : "star.fill")
                 }
                 .buttonStyle(.borderless)
@@ -98,7 +98,7 @@ struct MultiSelectionInspectorView: View {
                     PrefsVideos.hidden = hidden
                     state.refreshTrigger += 1
                 }) {
-                    Label(allHidden ? "Unhide All" : "Hide All",
+                    Label(allHidden ? String(localized: "Unhide All") : String(localized: "Hide All"),
                           systemImage: allHidden ? "eye" : "eye.slash")
                 }
                 .buttonStyle(.borderless)
@@ -160,7 +160,7 @@ struct MultiSelectionInspectorView: View {
                 }
                 Divider()
                 Button("New Playlist...") {
-                    let summary = UserPlaylistManager.shared.createPlaylist(name: "\(videos.count) Videos")
+                    let summary = UserPlaylistManager.shared.createPlaylist(name: String(localized: "\(videos.count) Videos"))
                     addVideos(to: summary.id)
                 }
             } label: {
@@ -169,7 +169,7 @@ struct MultiSelectionInspectorView: View {
             .menuStyle(.borderlessButton)
         } else {
             Button(action: {
-                let summary = UserPlaylistManager.shared.createPlaylist(name: "\(videos.count) Videos")
+                let summary = UserPlaylistManager.shared.createPlaylist(name: String(localized: "\(videos.count) Videos"))
                 addVideos(to: summary.id)
             }) {
                 Label("Add to New Playlist", systemImage: "music.note.list")

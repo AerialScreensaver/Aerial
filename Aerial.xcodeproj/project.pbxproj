@@ -7,6 +7,10 @@
 	objects = {
 
 /* Begin PBXBuildFile section */
+		F0L10N072F30000000000001 /* InfoPlist.xcstrings in Resources */ = {isa = PBXBuildFile; fileRef = F0L10N062F30000000000001 /* InfoPlist.xcstrings */; };
+		F0L10N052F30000000000001 /* InfoPlist.xcstrings in Resources */ = {isa = PBXBuildFile; fileRef = F0L10N042F30000000000001 /* InfoPlist.xcstrings */; };
+		F0L10N022F30000000000001 /* Localizable.xcstrings in Resources */ = {isa = PBXBuildFile; fileRef = F0L10N012F30000000000001 /* Localizable.xcstrings */; };
+		F0L10N032F30000000000001 /* Localizable.xcstrings in Resources */ = {isa = PBXBuildFile; fileRef = F0L10N012F30000000000001 /* Localizable.xcstrings */; };
 		03076A072505EF8E00CDF16C /* kofi1@2x.png in Resources */ = {isa = PBXBuildFile; fileRef = 03076A062505EF8E00CDF16C /* kofi1@2x.png */; };
 		031A3A6724D835B10011E738 /* InfoWindowController.swift in Sources */ = {isa = PBXBuildFile; fileRef = 031A3A6524D835B10011E738 /* InfoWindowController.swift */; };
 		0333115924D85CCA00E4622D /* String+version.swift in Sources */ = {isa = PBXBuildFile; fileRef = 0333115824D85CCA00E4622D /* String+version.swift */; };
@@ -54,6 +58,7 @@
 		F0C0611A2E4F70580066F2C4 /* DisplayDetection.swift in Sources */ = {isa = PBXBuildFile; fileRef = F0C060992E4F70580066F2C4 /* DisplayDetection.swift */; };
 		F0SPG0022F30000000000001 /* SpannedGeometry.swift in Sources */ = {isa = PBXBuildFile; fileRef = F0SPG0012F30000000000001 /* SpannedGeometry.swift */; };
 		F0SDR0022F30000000000001 /* SaverDisplayRule.swift in Sources */ = {isa = PBXBuildFile; fileRef = F0SDR0012F30000000000001 /* SaverDisplayRule.swift */; };
+		F0SCK0022F30000000000001 /* SliceClockRule.swift in Sources */ = {isa = PBXBuildFile; fileRef = F0SCK0012F30000000000001 /* SliceClockRule.swift */; };
 		F0C0611B2E4F70580066F2C4 /* DisplayView.swift in Sources */ = {isa = PBXBuildFile; fileRef = F0C060DC2E4F70580066F2C4 /* DisplayView.swift */; };
 		F0C0611D2E4F70580066F2C4 /* PrefsVideos.swift in Sources */ = {isa = PBXBuildFile; fileRef = F0C060A52E4F70580066F2C4 /* PrefsVideos.swift */; };
 		F0C061252E4F70580066F2C4 /* AVAsset+VideoOrientation.swift in Sources */ = {isa = PBXBuildFile; fileRef = F0C060892E4F70580066F2C4 /* AVAsset+VideoOrientation.swift */; };
@@ -230,7 +235,9 @@
 		F0TAC0022F30000000000001 /* TimeAdaptationCoordinator.swift in Sources */ = {isa = PBXBuildFile; fileRef = F0TAC0012F30000000000001 /* TimeAdaptationCoordinator.swift */; };
 		F0SPK0022F40000000000001 /* SparkleGentleDelegate.swift in Sources */ = {isa = PBXBuildFile; fileRef = F0SPK0012F40000000000001 /* SparkleGentleDelegate.swift */; };
 		F0PRS0022F30000000000001 /* AppPresentationController.swift in Sources */ = {isa = PBXBuildFile; fileRef = F0PRS0012F30000000000001 /* AppPresentationController.swift */; };
+		F0WFR0022F30000000000001 /* WindowFronting.swift in Sources */ = {isa = PBXBuildFile; fileRef = F0WFR0012F30000000000001 /* WindowFronting.swift */; };
 		F0EXH0022F30000000000001 /* WallpaperExtensionHealth.swift in Sources */ = {isa = PBXBuildFile; fileRef = F0EXH0012F30000000000001 /* WallpaperExtensionHealth.swift */; };
+		F0WER0022F30000000000001 /* WallpaperExtensionRegistrations.swift in Sources */ = {isa = PBXBuildFile; fileRef = F0WER0012F30000000000001 /* WallpaperExtensionRegistrations.swift */; };
 		F0EXH0042F30000000000001 /* WallpaperExtensionIdentityTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = F0EXH0032F30000000000001 /* WallpaperExtensionIdentityTests.swift */; };
 		F0PRS0042F30000000000001 /* AerialCommands.swift in Sources */ = {isa = PBXBuildFile; fileRef = F0PRS0032F30000000000001 /* AerialCommands.swift */; };
 		F0PRS0062F30000000000001 /* FirstLaunchPresentationStep.swift in Sources */ = {isa = PBXBuildFile; fileRef = F0PRS0052F30000000000001 /* FirstLaunchPresentationStep.swift */; };
@@ -241,6 +248,7 @@
 		F0TST0022F30000000000001 /* OverlayLayoutTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = F0TST0082F30000000000001 /* OverlayLayoutTests.swift */; };
 		F0TST0032F30000000000001 /* CodableRoundTripTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = F0TST0092F30000000000001 /* CodableRoundTripTests.swift */; };
 		F0TST0042F30000000000001 /* WeatherCacheKeyTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = F0TST00A2F30000000000001 /* WeatherCacheKeyTests.swift */; };
+		F0WLT0022F30000000000001 /* WeatherLanguageTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = F0WLT0012F30000000000001 /* WeatherLanguageTests.swift */; };
 		F0TST0052F30000000000001 /* OverlayConfigResolutionTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = F0TST00B2F30000000000001 /* OverlayConfigResolutionTests.swift */; };
 		F0TST00C2F30000000000001 /* SpannedGeometryTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = F0TST00D2F30000000000001 /* SpannedGeometryTests.swift */; };
 		F0TST00E2F30000000000001 /* PresentingRingTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = F0TST00F2F30000000000001 /* PresentingRingTests.swift */; };
@@ -248,6 +256,7 @@
 		F0VOT0022F30000000000001 /* VideoOrientationTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = F0VOT0012F30000000000001 /* VideoOrientationTests.swift */; };
 		F0SDT0022F30000000000001 /* SaverDetectionTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = F0SDT0012F30000000000001 /* SaverDetectionTests.swift */; };
 		F0SDR1022F30000000000001 /* SaverDisplayRuleTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = F0SDR1012F30000000000001 /* SaverDisplayRuleTests.swift */; };
+		F0SCK1022F30000000000001 /* SliceClockRuleTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = F0SCK1012F30000000000001 /* SliceClockRuleTests.swift */; };
 		F0CTP0022F30000000000001 /* CacheTrimPlannerTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = F0CTP0012F30000000000001 /* CacheTrimPlannerTests.swift */; };
 		F0AFD0122F30000000000001 /* AppleFeedDecodeTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = F0AFD0112F30000000000001 /* AppleFeedDecodeTests.swift */; };
 		F0AFD0142F30000000000001 /* PoiStringTableTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = F0AFD0132F30000000000001 /* PoiStringTableTests.swift */; };
@@ -294,6 +303,7 @@
 		F0WIN0042F30000000000001 /* VideoBrowserWindowController.swift in Sources */ = {isa = PBXBuildFile; fileRef = F0WIN0032F30000000000001 /* VideoBrowserWindowController.swift */; };
 		F0WP00042F30000000000001 /* WeatherProvider.swift in Sources */ = {isa = PBXBuildFile; fileRef = F0WP00012F30000000000001 /* WeatherProvider.swift */; };
 		F0WP00052F30000000000001 /* WeatherCache.swift in Sources */ = {isa = PBXBuildFile; fileRef = F0WP00022F30000000000001 /* WeatherCache.swift */; };
+		F0WLG0022F30000000000001 /* WeatherLanguage.swift in Sources */ = {isa = PBXBuildFile; fileRef = F0WLG0012F30000000000001 /* WeatherLanguage.swift */; };
 		F0WPL00042F30000000000001 /* WallpaperControlState.swift in Sources */ = {isa = PBXBuildFile; fileRef = F0WPL00012F30000000000001 /* WallpaperControlState.swift */; };
 		F0WPL00052F30000000000001 /* WallpaperControl.swift in Sources */ = {isa = PBXBuildFile; fileRef = F0WPL00022F30000000000001 /* WallpaperControl.swift */; };
 		F0WPL00062F30000000000001 /* WallpaperControlState.swift in Sources */ = {isa = PBXBuildFile; fileRef = F0WPL00012F30000000000001 /* WallpaperControlState.swift */; };
@@ -333,7 +343,18 @@
 		F0BSY0022F30000000000001 /* BoundedSync.swift in Sources */ = {isa = PBXBuildFile; fileRef = F0BSY0012F30000000000001 /* BoundedSync.swift */; };
 		F0BSY0032F30000000000001 /* BoundedSync.swift in Sources */ = {isa = PBXBuildFile; fileRef = F0BSY0012F30000000000001 /* BoundedSync.swift */; };
 		F0QCF0022F30000000000001 /* QueueConfined.swift in Sources */ = {isa = PBXBuildFile; fileRef = F0QCF0012F30000000000001 /* QueueConfined.swift */; };
+		F0WIR0022F30000000000001 /* WallpaperInstallRule.swift in Sources */ = {isa = PBXBuildFile; fileRef = F0WIR0012F30000000000001 /* WallpaperInstallRule.swift */; };
+		F0VPL0022F30000000000001 /* VideoPreload.swift in Sources */ = {isa = PBXBuildFile; fileRef = F0VPL0012F30000000000001 /* VideoPreload.swift */; };
+		F0FFH0022F30000000000001 /* FirstFramesHold.swift in Sources */ = {isa = PBXBuildFile; fileRef = F0FFH0012F30000000000001 /* FirstFramesHold.swift */; };
+		F0SLC0022F30000000000001 /* SlowdownCrossfade.swift in Sources */ = {isa = PBXBuildFile; fileRef = F0SLC0012F30000000000001 /* SlowdownCrossfade.swift */; };
+		F0SLC0032F30000000000001 /* SlowdownCrossfade.swift in Sources */ = {isa = PBXBuildFile; fileRef = F0SLC0012F30000000000001 /* SlowdownCrossfade.swift */; };
+		F0SLT0022F30000000000001 /* SlowdownCrossfadeTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = F0SLT0012F30000000000001 /* SlowdownCrossfadeTests.swift */; };
+		F0SPR0022F30000000000001 /* SavedPictureRule.swift in Sources */ = {isa = PBXBuildFile; fileRef = F0SPR0012F30000000000001 /* SavedPictureRule.swift */; };
 		F0QCF0032F30000000000001 /* QueueConfined.swift in Sources */ = {isa = PBXBuildFile; fileRef = F0QCF0012F30000000000001 /* QueueConfined.swift */; };
+		F0WIR0032F30000000000001 /* WallpaperInstallRule.swift in Sources */ = {isa = PBXBuildFile; fileRef = F0WIR0012F30000000000001 /* WallpaperInstallRule.swift */; };
+		F0VPL0032F30000000000001 /* VideoPreload.swift in Sources */ = {isa = PBXBuildFile; fileRef = F0VPL0012F30000000000001 /* VideoPreload.swift */; };
+		F0FFH0032F30000000000001 /* FirstFramesHold.swift in Sources */ = {isa = PBXBuildFile; fileRef = F0FFH0012F30000000000001 /* FirstFramesHold.swift */; };
+		F0SPR0032F30000000000001 /* SavedPictureRule.swift in Sources */ = {isa = PBXBuildFile; fileRef = F0SPR0012F30000000000001 /* SavedPictureRule.swift */; };
 		F0PWP0022F30000000000001 /* PumpWatchdogPolicy.swift in Sources */ = {isa = PBXBuildFile; fileRef = F0PWP0012F30000000000001 /* PumpWatchdogPolicy.swift */; };
 		F0PWP0032F30000000000001 /* PumpWatchdogPolicy.swift in Sources */ = {isa = PBXBuildFile; fileRef = F0PWP0012F30000000000001 /* PumpWatchdogPolicy.swift */; };
 		F0LPP0022F30000000000001 /* LivePlaybackPolicy.swift in Sources */ = {isa = PBXBuildFile; fileRef = F0LPP0012F30000000000001 /* LivePlaybackPolicy.swift */; };
@@ -342,6 +363,10 @@
 		F0PWT0022F30000000000001 /* PumpWatchdogPolicyTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = F0PWT0012F30000000000001 /* PumpWatchdogPolicyTests.swift */; };
 		F0BST0022F30000000000001 /* BoundedSyncTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = F0BST0012F30000000000001 /* BoundedSyncTests.swift */; };
 		F0QCT0022F30000000000001 /* QueueConfinedTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = F0QCT0012F30000000000001 /* QueueConfinedTests.swift */; };
+		F0SLR0022F30000000000001 /* SelectionDownloadRuleTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = F0SLR0012F30000000000001 /* SelectionDownloadRuleTests.swift */; };
+		F0FFT0022F30000000000001 /* FirstFramesHoldTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = F0FFT0012F30000000000001 /* FirstFramesHoldTests.swift */; };
+		F0WAR0022F30000000000001 /* WallpaperAgentRecoveryTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = F0WAR0012F30000000000001 /* WallpaperAgentRecoveryTests.swift */; };
+		F0WFT0022F30000000000001 /* WindowFrontingTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = F0WFT0012F30000000000001 /* WindowFrontingTests.swift */; };
 		F0GSN0022F30000000000001 /* GeometrySanitizer.swift in Sources */ = {isa = PBXBuildFile; fileRef = F0GSN0012F30000000000001 /* GeometrySanitizer.swift */; };
 		F0GSN0032F30000000000001 /* GeometrySanitizer.swift in Sources */ = {isa = PBXBuildFile; fileRef = F0GSN0012F30000000000001 /* GeometrySanitizer.swift */; };
 		F0OBX0032F30000000000001 /* ObjCExceptionCatcher.m in Sources */ = {isa = PBXBuildFile; fileRef = F0OBX0022F30000000000001 /* ObjCExceptionCatcher.m */; };
@@ -391,6 +416,7 @@
 		F0WPX0B82F30000000000001 /* DisplayDetection.swift in Sources */ = {isa = PBXBuildFile; fileRef = F0C060992E4F70580066F2C4 /* DisplayDetection.swift */; };
 		F0SPG0032F30000000000001 /* SpannedGeometry.swift in Sources */ = {isa = PBXBuildFile; fileRef = F0SPG0012F30000000000001 /* SpannedGeometry.swift */; };
 		F0SDR0032F30000000000001 /* SaverDisplayRule.swift in Sources */ = {isa = PBXBuildFile; fileRef = F0SDR0012F30000000000001 /* SaverDisplayRule.swift */; };
+		F0SCK0032F30000000000001 /* SliceClockRule.swift in Sources */ = {isa = PBXBuildFile; fileRef = F0SCK0012F30000000000001 /* SliceClockRule.swift */; };
 		F0WPX0B92F30000000000001 /* DarkMode.swift in Sources */ = {isa = PBXBuildFile; fileRef = F0C060982E4F70580066F2C4 /* DarkMode.swift */; };
 		F0WPX0BA2F30000000000001 /* ExtensionHelpers.swift in Sources */ = {isa = PBXBuildFile; fileRef = F0EXT0412F30000000000001 /* ExtensionHelpers.swift */; };
 		F0WPX0BB2F30000000000001 /* Battery.swift in Sources */ = {isa = PBXBuildFile; fileRef = F0C060962E4F70580066F2C4 /* Battery.swift */; };
@@ -411,6 +437,7 @@
 		F0WPX0CA2F30000000000001 /* APISecrets.swift in Sources */ = {isa = PBXBuildFile; fileRef = F0C060752E4F70580066F2C4 /* APISecrets.swift */; };
 		F0WPX0CB2F30000000000001 /* WeatherProvider.swift in Sources */ = {isa = PBXBuildFile; fileRef = F0WP00012F30000000000001 /* WeatherProvider.swift */; };
 		F0WPX0CC2F30000000000001 /* WeatherCache.swift in Sources */ = {isa = PBXBuildFile; fileRef = F0WP00022F30000000000001 /* WeatherCache.swift */; };
+		F0WLG0032F30000000000001 /* WeatherLanguage.swift in Sources */ = {isa = PBXBuildFile; fileRef = F0WLG0012F30000000000001 /* WeatherLanguage.swift */; };
 		F0WPX0CD2F30000000000001 /* DockInfo.swift in Sources */ = {isa = PBXBuildFile; fileRef = F0DOK0002F30000000000001 /* DockInfo.swift */; };
 		F0WSM00042F30000000000001 /* WallpaperStatusMonitor.swift in Sources */ = {isa = PBXBuildFile; fileRef = F0WSM00012F30000000000001 /* WallpaperStatusMonitor.swift */; };
 		F0WST00042F30000000000001 /* WallpaperStatusState.swift in Sources */ = {isa = PBXBuildFile; fileRef = F0WST00012F30000000000001 /* WallpaperStatusState.swift */; };
@@ -469,6 +496,9 @@
 /* End PBXCopyFilesBuildPhase section */
 
 /* Begin PBXFileReference section */
+		F0L10N062F30000000000001 /* InfoPlist.xcstrings */ = {isa = PBXFileReference; lastKnownFileType = text.json.xcstrings; path = InfoPlist.xcstrings; sourceTree = "<group>"; };
+		F0L10N042F30000000000001 /* InfoPlist.xcstrings */ = {isa = PBXFileReference; lastKnownFileType = text.json.xcstrings; path = InfoPlist.xcstrings; sourceTree = "<group>"; };
+		F0L10N012F30000000000001 /* Localizable.xcstrings */ = {isa = PBXFileReference; lastKnownFileType = text.json.xcstrings; path = Localizable.xcstrings; sourceTree = "<group>"; };
 		03076A062505EF8E00CDF16C /* kofi1@2x.png */ = {isa = PBXFileReference; lastKnownFileType = image.png; path = "kofi1@2x.png"; sourceTree = "<group>"; };
 		031A3A6524D835B10011E738 /* InfoWindowController.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = InfoWindowController.swift; sourceTree = "<group>"; };
 		0333115824D85CCA00E4622D /* String+version.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = "String+version.swift"; sourceTree = "<group>"; };
@@ -537,6 +567,7 @@
 		F0C060992E4F70580066F2C4 /* DisplayDetection.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = DisplayDetection.swift; sourceTree = "<group>"; };
 		F0SPG0012F30000000000001 /* SpannedGeometry.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SpannedGeometry.swift; sourceTree = "<group>"; };
 		F0SDR0012F30000000000001 /* SaverDisplayRule.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SaverDisplayRule.swift; sourceTree = "<group>"; };
+		F0SCK0012F30000000000001 /* SliceClockRule.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SliceClockRule.swift; sourceTree = "<group>"; };
 		F0C0609B2E4F70580066F2C4 /* NightShift.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = NightShift.swift; sourceTree = "<group>"; };
 		F0C0609D2E4F70580066F2C4 /* Music.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Music.swift; sourceTree = "<group>"; };
 		F0C0609F2E4F70580066F2C4 /* PrefsAdvanced.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = PrefsAdvanced.swift; sourceTree = "<group>"; };
@@ -694,7 +725,9 @@
 		F0TAC0012F30000000000001 /* TimeAdaptationCoordinator.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = TimeAdaptationCoordinator.swift; sourceTree = "<group>"; };
 		F0SPK0012F40000000000001 /* SparkleGentleDelegate.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SparkleGentleDelegate.swift; sourceTree = "<group>"; };
 		F0PRS0012F30000000000001 /* AppPresentationController.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = AppPresentationController.swift; sourceTree = "<group>"; };
+		F0WFR0012F30000000000001 /* WindowFronting.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = WindowFronting.swift; sourceTree = "<group>"; };
 		F0EXH0012F30000000000001 /* WallpaperExtensionHealth.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = WallpaperExtensionHealth.swift; sourceTree = "<group>"; };
+		F0WER0012F30000000000001 /* WallpaperExtensionRegistrations.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = WallpaperExtensionRegistrations.swift; sourceTree = "<group>"; };
 		F0EXH0032F30000000000001 /* WallpaperExtensionIdentityTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = WallpaperExtensionIdentityTests.swift; sourceTree = "<group>"; };
 		F0PRS0032F30000000000001 /* AerialCommands.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = AerialCommands.swift; sourceTree = "<group>"; };
 		F0PRS0052F30000000000001 /* FirstLaunchPresentationStep.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = FirstLaunchPresentationStep.swift; sourceTree = "<group>"; };
@@ -706,6 +739,7 @@
 		F0TST0082F30000000000001 /* OverlayLayoutTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = OverlayLayoutTests.swift; sourceTree = "<group>"; };
 		F0TST0092F30000000000001 /* CodableRoundTripTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = CodableRoundTripTests.swift; sourceTree = "<group>"; };
 		F0TST00A2F30000000000001 /* WeatherCacheKeyTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = WeatherCacheKeyTests.swift; sourceTree = "<group>"; };
+		F0WLT0012F30000000000001 /* WeatherLanguageTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = WeatherLanguageTests.swift; sourceTree = "<group>"; };
 		F0TST00B2F30000000000001 /* OverlayConfigResolutionTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = OverlayConfigResolutionTests.swift; sourceTree = "<group>"; };
 		F0TST00D2F30000000000001 /* SpannedGeometryTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SpannedGeometryTests.swift; sourceTree = "<group>"; };
 		F0TST00F2F30000000000001 /* PresentingRingTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = PresentingRingTests.swift; sourceTree = "<group>"; };
@@ -713,6 +747,7 @@
 		F0VOT0012F30000000000001 /* VideoOrientationTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = VideoOrientationTests.swift; sourceTree = "<group>"; };
 		F0SDT0012F30000000000001 /* SaverDetectionTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SaverDetectionTests.swift; sourceTree = "<group>"; };
 		F0SDR1012F30000000000001 /* SaverDisplayRuleTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SaverDisplayRuleTests.swift; sourceTree = "<group>"; };
+		F0SCK1012F30000000000001 /* SliceClockRuleTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SliceClockRuleTests.swift; sourceTree = "<group>"; };
 		F0CTP0012F30000000000001 /* CacheTrimPlannerTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = CacheTrimPlannerTests.swift; sourceTree = "<group>"; };
 		F0AFD0112F30000000000001 /* AppleFeedDecodeTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = AppleFeedDecodeTests.swift; sourceTree = "<group>"; };
 		F0AFD0132F30000000000001 /* PoiStringTableTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = PoiStringTableTests.swift; sourceTree = "<group>"; };
@@ -759,6 +794,7 @@
 		F0WIN0032F30000000000001 /* VideoBrowserWindowController.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = VideoBrowserWindowController.swift; sourceTree = "<group>"; };
 		F0WP00012F30000000000001 /* WeatherProvider.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = WeatherProvider.swift; sourceTree = "<group>"; };
 		F0WP00022F30000000000001 /* WeatherCache.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = WeatherCache.swift; sourceTree = "<group>"; };
+		F0WLG0012F30000000000001 /* WeatherLanguage.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = WeatherLanguage.swift; sourceTree = "<group>"; };
 		F0WPL00012F30000000000001 /* WallpaperControlState.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = WallpaperControlState.swift; sourceTree = "<group>"; };
 		F0WPL00022F30000000000001 /* WallpaperControl.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = WallpaperControl.swift; sourceTree = "<group>"; };
 		F0WPL00032F30000000000001 /* WallpaperControlListener.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = WallpaperControlListener.swift; sourceTree = "<group>"; };
@@ -772,14 +808,24 @@
 		F0WPX0152F30000000000001 /* SettingsProvider.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SettingsProvider.swift; sourceTree = "<group>"; };
 		F0WPX0162F30000000000001 /* ExtensionDiagnostics.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ExtensionDiagnostics.swift; sourceTree = "<group>"; };
 		F0PRG0012F30000000000001 /* PresentingRing.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = PresentingRing.swift; sourceTree = "<group>"; };
+		F0SLC0012F30000000000001 /* SlowdownCrossfade.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SlowdownCrossfade.swift; sourceTree = "<group>"; };
+		F0SLT0012F30000000000001 /* SlowdownCrossfadeTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SlowdownCrossfadeTests.swift; sourceTree = "<group>"; };
 		F0BSY0012F30000000000001 /* BoundedSync.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = BoundedSync.swift; sourceTree = "<group>"; };
 		F0QCF0012F30000000000001 /* QueueConfined.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = QueueConfined.swift; sourceTree = "<group>"; };
+		F0WIR0012F30000000000001 /* WallpaperInstallRule.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = WallpaperInstallRule.swift; sourceTree = "<group>"; };
+		F0VPL0012F30000000000001 /* VideoPreload.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = VideoPreload.swift; sourceTree = "<group>"; };
+		F0FFH0012F30000000000001 /* FirstFramesHold.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = FirstFramesHold.swift; sourceTree = "<group>"; };
+		F0SPR0012F30000000000001 /* SavedPictureRule.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SavedPictureRule.swift; sourceTree = "<group>"; };
 		F0PWP0012F30000000000001 /* PumpWatchdogPolicy.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = PumpWatchdogPolicy.swift; sourceTree = "<group>"; };
 		F0LPP0012F30000000000001 /* LivePlaybackPolicy.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = LivePlaybackPolicy.swift; sourceTree = "<group>"; };
 		F0LPT0012F30000000000001 /* LivePlaybackPolicyTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = LivePlaybackPolicyTests.swift; sourceTree = "<group>"; };
 		F0PWT0012F30000000000001 /* PumpWatchdogPolicyTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = PumpWatchdogPolicyTests.swift; sourceTree = "<group>"; };
 		F0BST0012F30000000000001 /* BoundedSyncTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = BoundedSyncTests.swift; sourceTree = "<group>"; };
 		F0QCT0012F30000000000001 /* QueueConfinedTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = QueueConfinedTests.swift; sourceTree = "<group>"; };
+		F0SLR0012F30000000000001 /* SelectionDownloadRuleTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SelectionDownloadRuleTests.swift; sourceTree = "<group>"; };
+		F0FFT0012F30000000000001 /* FirstFramesHoldTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = FirstFramesHoldTests.swift; sourceTree = "<group>"; };
+		F0WAR0012F30000000000001 /* WallpaperAgentRecoveryTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = WallpaperAgentRecoveryTests.swift; sourceTree = "<group>"; };
+		F0WFT0012F30000000000001 /* WindowFrontingTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = WindowFrontingTests.swift; sourceTree = "<group>"; };
 		F0GSN0012F30000000000001 /* GeometrySanitizer.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = GeometrySanitizer.swift; sourceTree = "<group>"; };
 		F0OBX0012F30000000000001 /* ObjCExceptionCatcher.h */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.c.h; path = ObjCExceptionCatcher.h; sourceTree = "<group>"; };
 		F0OBX0022F30000000000001 /* ObjCExceptionCatcher.m */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.c.objc; path = ObjCExceptionCatcher.m; sourceTree = "<group>"; };
@@ -868,6 +914,7 @@
 		F0RGE9E7AFF5EDBC29FC80C2 /* Aerial */ = {
 			isa = PBXGroup;
 			children = (
+				F0L10N042F30000000000001 /* InfoPlist.xcstrings */,
 				F0RG96065299974164545FA4 /* App */,
 				F0RG8509D026948570441BBA /* Model */,
 				F0RG97CA60AAE09FB0331358 /* Resources */,
@@ -886,6 +933,7 @@
 				03CE4F9924CB0CA700494D32 /* AerialCompanionApp.swift */,
 				03CE4F5824CB0CA700494D32 /* AppDelegate.swift */,
 				F0PRS0012F30000000000001 /* AppPresentationController.swift */,
+				F0WFR0012F30000000000001 /* WindowFronting.swift */,
 				F0FL00082F30000000000001 /* FirstLaunch.swift */,
 				F0KBS0052F50000000000001 /* GlobalShortcuts.swift */,
 				03ADA8EB24E034A40093D0A2 /* LaunchAgent.swift */,
@@ -1050,6 +1098,7 @@
 				F0WAP00012F30000000000001 /* WallpaperAutoPauseCoordinator.swift */,
 				F0WPL00022F30000000000001 /* WallpaperControl.swift */,
 				F0EXH0012F30000000000001 /* WallpaperExtensionHealth.swift */,
+				F0WER0012F30000000000001 /* WallpaperExtensionRegistrations.swift */,
 				F0WSM00012F30000000000001 /* WallpaperStatusMonitor.swift */,
 			);
 			path = Wallpaper;
@@ -1278,6 +1327,7 @@
 		F0RG688D56E0D32BA11F4251 /* WallpaperExtension */ = {
 			isa = PBXGroup;
 			children = (
+				F0L10N062F30000000000001 /* InfoPlist.xcstrings */,
 				F0RG2A065429FC9855CF7C90 /* Control */,
 				F0RG5639AC6C68FD56371F3C /* Diagnostics */,
 				F0MNB00D2F30000000000001 /* MenuBar */,
@@ -1322,6 +1372,7 @@
 				F0WPL00132F30000000000001 /* OverlayRenderingDriver.swift */,
 				F0LSR0042F30000000000001 /* PlaybackRenderer.swift */,
 				F0PRG0012F30000000000001 /* PresentingRing.swift */,
+				F0SLC0012F30000000000001 /* SlowdownCrossfade.swift */,
 				F0PWP0012F30000000000001 /* PumpWatchdogPolicy.swift */,
 				F0LPP0012F30000000000001 /* LivePlaybackPolicy.swift */,
 				F0WPX01B2F30000000000001 /* VideoRenderer.swift */,
@@ -1359,6 +1410,10 @@
 				F0EXT0412F30000000000001 /* ExtensionHelpers.swift */,
 				F0BSY0012F30000000000001 /* BoundedSync.swift */,
 				F0QCF0012F30000000000001 /* QueueConfined.swift */,
+				F0WIR0012F30000000000001 /* WallpaperInstallRule.swift */,
+				F0VPL0012F30000000000001 /* VideoPreload.swift */,
+				F0FFH0012F30000000000001 /* FirstFramesHold.swift */,
+				F0SPR0012F30000000000001 /* SavedPictureRule.swift */,
 				F0C060B82E4F70580066F2C4 /* Locations.swift */,
 				F0C0609B2E4F70580066F2C4 /* NightShift.swift */,
 			);
@@ -1382,6 +1437,7 @@
 		F0RG50D0D8DD11A959484CB8 /* Shared */ = {
 			isa = PBXGroup;
 			children = (
+				F0L10N012F30000000000001 /* Localizable.xcstrings */,
 				F0RG3F79E95229096FE6C993 /* Cache */,
 				F0RGB52BC9EDB6E0D726F109 /* Core */,
 				F0RG6DC56421EE7CDBFA14D6 /* Downloads */,
@@ -1551,6 +1607,7 @@
 			children = (
 				F0C060AF2E4F70580066F2C4 /* Solar.swift */,
 				F0C060B02E4F70580066F2C4 /* TimeManagement.swift */,
+				F0SCK0012F30000000000001 /* SliceClockRule.swift */,
 			);
 			path = Time;
 			sourceTree = "<group>";
@@ -1571,6 +1628,7 @@
 				F0C060762E4F70580066F2C4 /* Forecast.swift */,
 				F0C060792E4F70580066F2C4 /* OpenWeather.swift */,
 				F0WP00022F30000000000001 /* WeatherCache.swift */,
+				F0WLG0012F30000000000001 /* WeatherLanguage.swift */,
 				F0WP00012F30000000000001 /* WeatherProvider.swift */,
 			);
 			path = Weather;
@@ -1586,11 +1644,17 @@
 				F0LPT0012F30000000000001 /* LivePlaybackPolicyTests.swift */,
 				F0BST0012F30000000000001 /* BoundedSyncTests.swift */,
 				F0QCT0012F30000000000001 /* QueueConfinedTests.swift */,
+				F0SLR0012F30000000000001 /* SelectionDownloadRuleTests.swift */,
+				F0FFT0012F30000000000001 /* FirstFramesHoldTests.swift */,
+				F0SLT0012F30000000000001 /* SlowdownCrossfadeTests.swift */,
+				F0WAR0012F30000000000001 /* WallpaperAgentRecoveryTests.swift */,
+				F0WFT0012F30000000000001 /* WindowFrontingTests.swift */,
 				F0MRT0012F30000000000001 /* MediaRemoteAdapterProtocolTests.swift */,
 				F0GST0012F30000000000001 /* GeometrySanitizerTests.swift */,
 				F0VOT0012F30000000000001 /* VideoOrientationTests.swift */,
 				F0SDT0012F30000000000001 /* SaverDetectionTests.swift */,
 				F0SDR1012F30000000000001 /* SaverDisplayRuleTests.swift */,
+				F0SCK1012F30000000000001 /* SliceClockRuleTests.swift */,
 				F0MNB10E2F30000000000001 /* MenuBarBackgroundTests.swift */,
 				F0CTP0012F30000000000001 /* CacheTrimPlannerTests.swift */,
 				F0AFD0112F30000000000001 /* AppleFeedDecodeTests.swift */,
@@ -1616,6 +1680,7 @@
 				F0TST00D2F30000000000001 /* SpannedGeometryTests.swift */,
 				F0EXH0032F30000000000001 /* WallpaperExtensionIdentityTests.swift */,
 				F0TST00A2F30000000000001 /* WeatherCacheKeyTests.swift */,
+				F0WLT0012F30000000000001 /* WeatherLanguageTests.swift */,
 			);
 			path = AerialTests;
 			sourceTree = "<group>";
@@ -1733,6 +1798,8 @@
 			knownRegions = (
 				en,
 				Base,
+				fr,
+				"zh-Hans",
 			);
 			mainGroup = 03CE4F4C24CB0CA700494D32;
 			packageReferences = (
@@ -1773,6 +1840,8 @@
 				F01C6D612E9ABAB600C1CB73 /* Version.xcconfig in Resources */,
 				F067DB392F5B1ED900F2A59C /* Aerial-tahoe.icon in Resources */,
 				F0EXP00F2F30000000000001 /* expansions.json in Resources */,
+				F0L10N022F30000000000001 /* Localizable.xcstrings in Resources */,
+				F0L10N052F30000000000001 /* InfoPlist.xcstrings in Resources */,
 				F0MRP0022F30000000000001 /* mediaremote-adapter.pl in Resources */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;
@@ -1782,6 +1851,8 @@
 			buildActionMask = 2147483647;
 			files = (
 				F0WPX01E2F30000000000001 /* aerial-thumbnail.png in Resources */,
+				F0L10N032F30000000000001 /* Localizable.xcstrings in Resources */,
+				F0L10N072F30000000000001 /* InfoPlist.xcstrings in Resources */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};
@@ -1820,6 +1891,7 @@
 				F0WST00042F30000000000001 /* WallpaperStatusState.swift in Sources */,
 				F0WSM00042F30000000000001 /* WallpaperStatusMonitor.swift in Sources */,
 				F0EXH0022F30000000000001 /* WallpaperExtensionHealth.swift in Sources */,
+				F0WER0022F30000000000001 /* WallpaperExtensionRegistrations.swift in Sources */,
 				F0WAP00042F30000000000001 /* WallpaperAutoPauseCoordinator.swift in Sources */,
 				F0DSC00B2F30000000000001 /* DashboardSystemRow.swift in Sources */,
 				73309F322685AFEA00B8FAB0 /* NSScreen+Id.swift in Sources */,
@@ -1856,11 +1928,17 @@
 				F0C0611A2E4F70580066F2C4 /* DisplayDetection.swift in Sources */,
 				F0SPG0022F30000000000001 /* SpannedGeometry.swift in Sources */,
 				F0SDR0022F30000000000001 /* SaverDisplayRule.swift in Sources */,
+				F0SCK0022F30000000000001 /* SliceClockRule.swift in Sources */,
 				F0MNB0032F30000000000001 /* MenuBarGeometry.swift in Sources */,
 				F0MNB0062F30000000000001 /* MenuBarBackground.swift in Sources */,
 				F0PRG0032F30000000000001 /* PresentingRing.swift in Sources */,
 				F0BSY0032F30000000000001 /* BoundedSync.swift in Sources */,
 				F0QCF0032F30000000000001 /* QueueConfined.swift in Sources */,
+				F0WIR0032F30000000000001 /* WallpaperInstallRule.swift in Sources */,
+				F0VPL0032F30000000000001 /* VideoPreload.swift in Sources */,
+				F0FFH0032F30000000000001 /* FirstFramesHold.swift in Sources */,
+				F0SLC0032F30000000000001 /* SlowdownCrossfade.swift in Sources */,
+				F0SPR0032F30000000000001 /* SavedPictureRule.swift in Sources */,
 				F0PWP0032F30000000000001 /* PumpWatchdogPolicy.swift in Sources */,
 				F0LPP0032F30000000000001 /* LivePlaybackPolicy.swift in Sources */,
 				F0GSN0032F30000000000001 /* GeometrySanitizer.swift in Sources */,
@@ -1903,6 +1981,7 @@
 				F01240DB2EA7F19900EE0FFC /* JSONPreferencesStore.swift in Sources */,
 				F0WP00042F30000000000001 /* WeatherProvider.swift in Sources */,
 				F0WP00052F30000000000001 /* WeatherCache.swift in Sources */,
+				F0WLG0022F30000000000001 /* WeatherLanguage.swift in Sources */,
 				F0C0613A2E4F70580066F2C4 /* PrefsCache.swift in Sources */,
 				F0D637642EA6A62700366EAB /* ScreensaverSettingsManager.swift in Sources */,
 				F0D637652EA6A62700366EAB /* ScreensaverSettings.swift in Sources */,
@@ -1985,6 +2064,7 @@
 				F0PL000E2F30000000000001 /* PlaylistListView.swift in Sources */,
 				F0SPK0022F40000000000001 /* SparkleGentleDelegate.swift in Sources */,
 				F0PRS0022F30000000000001 /* AppPresentationController.swift in Sources */,
+				F0WFR0022F30000000000001 /* WindowFronting.swift in Sources */,
 				F0PRS0042F30000000000001 /* AerialCommands.swift in Sources */,
 				F0OVC0012F30000000000001 /* OverlayConfig.swift in Sources */,
 				F0OVC0022F30000000000001 /* OverlayConfigManager.swift in Sources */,
@@ -2074,6 +2154,7 @@
 				F0TST0022F30000000000001 /* OverlayLayoutTests.swift in Sources */,
 				F0TST0032F30000000000001 /* CodableRoundTripTests.swift in Sources */,
 				F0TST0042F30000000000001 /* WeatherCacheKeyTests.swift in Sources */,
+				F0WLT0022F30000000000001 /* WeatherLanguageTests.swift in Sources */,
 				F0TST0052F30000000000001 /* OverlayConfigResolutionTests.swift in Sources */,
 				F0TST00C2F30000000000001 /* SpannedGeometryTests.swift in Sources */,
 				F0TST00E2F30000000000001 /* PresentingRingTests.swift in Sources */,
@@ -2081,6 +2162,7 @@
 				F0VOT0022F30000000000001 /* VideoOrientationTests.swift in Sources */,
 				F0SDT0022F30000000000001 /* SaverDetectionTests.swift in Sources */,
 				F0SDR1022F30000000000001 /* SaverDisplayRuleTests.swift in Sources */,
+				F0SCK1022F30000000000001 /* SliceClockRuleTests.swift in Sources */,
 				F0MNB10F2F30000000000001 /* MenuBarBackgroundTests.swift in Sources */,
 				F0CTP0022F30000000000001 /* CacheTrimPlannerTests.swift in Sources */,
 				F0AFD0122F30000000000001 /* AppleFeedDecodeTests.swift in Sources */,
@@ -2104,6 +2186,11 @@
 				F0LPT0022F30000000000001 /* LivePlaybackPolicyTests.swift in Sources */,
 				F0BST0022F30000000000001 /* BoundedSyncTests.swift in Sources */,
 				F0QCT0022F30000000000001 /* QueueConfinedTests.swift in Sources */,
+				F0SLR0022F30000000000001 /* SelectionDownloadRuleTests.swift in Sources */,
+				F0FFT0022F30000000000001 /* FirstFramesHoldTests.swift in Sources */,
+				F0SLT0022F30000000000001 /* SlowdownCrossfadeTests.swift in Sources */,
+				F0WAR0022F30000000000001 /* WallpaperAgentRecoveryTests.swift in Sources */,
+				F0WFT0022F30000000000001 /* WindowFrontingTests.swift in Sources */,
 				F0MRT0022F30000000000001 /* MediaRemoteAdapterProtocolTests.swift in Sources */,
 				F0EXH0042F30000000000001 /* WallpaperExtensionIdentityTests.swift in Sources */,
 				F0TST0122F30000000000001 /* CodableShimsABITests.swift in Sources */,
@@ -2124,6 +2211,11 @@
 				F0PRG0022F30000000000001 /* PresentingRing.swift in Sources */,
 				F0BSY0022F30000000000001 /* BoundedSync.swift in Sources */,
 				F0QCF0022F30000000000001 /* QueueConfined.swift in Sources */,
+				F0WIR0022F30000000000001 /* WallpaperInstallRule.swift in Sources */,
+				F0VPL0022F30000000000001 /* VideoPreload.swift in Sources */,
+				F0FFH0022F30000000000001 /* FirstFramesHold.swift in Sources */,
+				F0SLC0022F30000000000001 /* SlowdownCrossfade.swift in Sources */,
+				F0SPR0022F30000000000001 /* SavedPictureRule.swift in Sources */,
 				F0PWP0022F30000000000001 /* PumpWatchdogPolicy.swift in Sources */,
 				F0LPP0022F30000000000001 /* LivePlaybackPolicy.swift in Sources */,
 				F0GSN0022F30000000000001 /* GeometrySanitizer.swift in Sources */,
@@ -2172,6 +2264,7 @@
 				F0WPX0B82F30000000000001 /* DisplayDetection.swift in Sources */,
 				F0SPG0032F30000000000001 /* SpannedGeometry.swift in Sources */,
 				F0SDR0032F30000000000001 /* SaverDisplayRule.swift in Sources */,
+				F0SCK0032F30000000000001 /* SliceClockRule.swift in Sources */,
 				F0MNB0022F30000000000001 /* MenuBarGeometry.swift in Sources */,
 				F0MNB0052F30000000000001 /* MenuBarBackground.swift in Sources */,
 				F0MNB0082F30000000000001 /* MenuBarBackgroundLayer.swift in Sources */,
@@ -2199,6 +2292,7 @@
 				F0WPX0CA2F30000000000001 /* APISecrets.swift in Sources */,
 				F0WPX0CB2F30000000000001 /* WeatherProvider.swift in Sources */,
 				F0WPX0CC2F30000000000001 /* WeatherCache.swift in Sources */,
+				F0WLG0032F30000000000001 /* WeatherLanguage.swift in Sources */,
 				F0WPX0CD2F30000000000001 /* DockInfo.swift in Sources */,
 				F0WPL00102F30000000000001 /* OverlayState.swift in Sources */,
 				F0WPL00112F30000000000001 /* OverlayRootView.swift in Sources */,
@@ -2378,8 +2472,9 @@
 					"@executable_path/../Frameworks",
 				);
 				MACOSX_DEPLOYMENT_TARGET = 26.0;
-				MARKETING_VERSION = 4.1.12test2;
+				MARKETING_VERSION = 4.1.12;
 				PRODUCT_BUNDLE_IDENTIFIER = "com.glouel.Aerial-App";
+				SWIFT_EMIT_LOC_STRINGS = YES;
 				PRODUCT_NAME = "$(TARGET_NAME)";
 				PROVISIONING_PROFILE_SPECIFIER = "";
 				SWIFT_ACTIVE_COMPILATION_CONDITIONS = "$(inherited) COMPANION_APP";
@@ -2409,8 +2504,9 @@
 					"@executable_path/../Frameworks",
 				);
 				MACOSX_DEPLOYMENT_TARGET = 26.0;
-				MARKETING_VERSION = 4.1.12test2;
+				MARKETING_VERSION = 4.1.12;
 				PRODUCT_BUNDLE_IDENTIFIER = "com.glouel.Aerial-App";
+				SWIFT_EMIT_LOC_STRINGS = YES;
 				PRODUCT_NAME = "$(TARGET_NAME)";
 				PROVISIONING_PROFILE_SPECIFIER = "";
 				SWIFT_ACTIVE_COMPILATION_CONDITIONS = COMPANION_APP;
@@ -2476,7 +2572,7 @@
 					"@executable_path/../../../../Frameworks",
 				);
 				MACOSX_DEPLOYMENT_TARGET = 26.0;
-				MARKETING_VERSION = 4.1.12test2;
+				MARKETING_VERSION = 4.1.12;
 				PRODUCT_BUNDLE_IDENTIFIER = "com.glouel.Aerial-App.Aerial4WallpaperExtension";
 				PRODUCT_NAME = "$(TARGET_NAME)";
 				SKIP_INSTALL = YES;
@@ -2510,7 +2606,7 @@
 					"@executable_path/../../../../Frameworks",
 				);
 				MACOSX_DEPLOYMENT_TARGET = 26.0;
-				MARKETING_VERSION = 4.1.12test2;
+				MARKETING_VERSION = 4.1.12;
 				PRODUCT_BUNDLE_IDENTIFIER = "com.glouel.Aerial-App.Aerial4WallpaperExtension";
 				PRODUCT_NAME = "$(TARGET_NAME)";
 				SKIP_INSTALL = YES;

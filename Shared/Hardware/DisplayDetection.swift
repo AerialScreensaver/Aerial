@@ -18,6 +18,22 @@ class Screen: NSObject {
     var zeroedOrigin: CGPoint
     var isMain: Bool
     var backingScaleFactor: CGFloat
+    /// This display's place on the Spanned canvas, in the main display's points: its frame at
+    /// the size its physical size takes there (`SpannedGeometry.virtualFrames`). The real
+    /// frame for the main display, for every display of its density, and whenever a physical
+    /// size is not known. Everything that lays out the canvas reads this; everything that
+    /// finds a screen or sizes its window reads `bottomLeftFrame`.
+    var spannedFrame: CGRect
+    /// This display's own points per canvas point (`SpannedGeometry.physicalScale`).
+    var spannedScale: CGFloat = 1
+    /// The diagonal the display reports, in inches (its last reported size while it reports
+    /// none). Nil when it has never reported one. Shown in Settings › Displays.
+    var reportedDiagonalInches: Double?
+    /// Whether the user's entered diagonal stands in place of the reported size: only
+    /// while Spanned is laid out by physical size. Entries are kept while it is not.
+    var usesEnteredSize = false
+    /// This display's points per millimetre by its entered size, while that size is in use.
+    var enteredPointsPerMillimetre: CGFloat?
     /// Stable identity (`CGDisplayCreateUUIDFromDisplayID` string): the
     /// key the renderer keys, playlists and the saver display selection
     /// use. The numeric `id` is re-assigned by macOS across sleep, wake
@@ -30,6 +46,7 @@ class Screen: NSObject {
         self.width = width
         self.height = height
         self.bottomLeftFrame = bottomLeftFrame
+        self.spannedFrame = bottomLeftFrame
         // We precalculate the right corner too, as we will need this !
         self.topRightCorner = CGPoint(x: bottomLeftFrame.origin.x + CGFloat(width),
                                       y: bottomLeftFrame.origin.y + CGFloat(height))
@@ -39,7 +56,7 @@ class Screen: NSObject {
     }
 
     override var description: String {
-        return "[id=\(self.id), uuid=\(self.uuid.prefix(8)), width=\(self.width), height=\(self.height), bottomLeftFrame=\(self.bottomLeftFrame), topRightCorner=\(self.topRightCorner), isMain=\(self.isMain), backingScaleFactor=\(self.backingScaleFactor)]"
+        return "[id=\(self.id), uuid=\(self.uuid.prefix(8)), width=\(self.width), height=\(self.height), bottomLeftFrame=\(self.bottomLeftFrame), topRightCorner=\(self.topRightCorner), isMain=\(self.isMain), backingScaleFactor=\(self.backingScaleFactor), spannedFrame=\(self.spannedFrame), spannedScale=\(self.spannedScale), diagonal=\(self.reportedDiagonalInches.map { String(format: "%.1f in reported", $0) } ?? "not reported")\(self.usesEnteredSize ? ", size entered" : "")]"
     }
 }
 
@@ -59,6 +76,87 @@ final class DisplayDetection: NSObject {
     /// CG display lists are live in any process. Companion keeps
     /// NSScreen (it has the run loop; both agree there).
     nonisolated(unsafe) static var useCoreGraphicsEnumeration = false   // set once at appex init, before first use
+
+    /// Whether Spanned is laid out by the displays' physical sizes: Settings › Displays ›
+    /// Match physical display sizes, off by default (Magic Window Air fork, 2026-12-03). In `screensaver.json`,
+    /// which the extension reads too; it detects displays again when the settings change.
+    static func usesPhysicalSize() -> Bool { PrefsDisplays.spannedPhysicalSize }
+
+    /// The last physical size each display reported. A display reports none while it is
+    /// waking or detaching (the reason `cmInPoints` keeps its previous value): falling back
+    /// to a scale of 1 for that one detection would lay Spanned out the old way and back
+    /// again, two visible jumps. Keyed by the display's UUID.
+    ///
+    /// The size, not the density worked out from it: a density is for the resolution the
+    /// display was in, and it may come back in another.
+    final class PhysicalSizeMemory: @unchecked Sendable {
+        private var sizes: [String: CGSize] = [:]
+        private let lock = NSLock()
+        /// `reported` when it is a size, remembered for next time; otherwise the last one.
+        func size(for key: String, reported: CGSize) -> CGSize {
+            lock.lock(); defer { lock.unlock() }
+            if reported.width.isFinite, reported.height.isFinite, reported.width > 0, reported.height > 0 {
+                sizes[key] = reported
+                return reported
+            }
+            return sizes[key] ?? .zero
+        }
+    }
+    static let physicalSizeMemory = PhysicalSizeMemory()
+
+    /// Fill every screen's `spannedFrame` and `spannedScale` from the displays' physical
+    /// sizes. Every scale is 1, and every frame the real one, when the viewing mode is not
+    /// Spanned (the Settings preview then shows the arrangement as System Settings does), the
+    /// switch is off, the main display has never reported a size, or no main display is listed.
+    ///
+    /// `physicalSize` is a display's size in millimetres as it reports it; tests pass their own.
+    /// `diagonals` are the sizes the user entered, in inches by display UUID: a display
+    /// with one uses it in place of what it reports, the main display too. A display can
+    /// report a size that is not its own (the fork author's 29-inch LG reports a 34-inch model's).
+    static func applyPhysicalSizes(to screens: [Screen],
+                                   enabled: Bool = usesPhysicalSize() && PrefsDisplays.viewingMode == .spanned,
+                                   diagonals: [String: Double] = PrefsDisplays.displayDiagonals,
+                                   memory: PhysicalSizeMemory = physicalSizeMemory,
+                                   physicalSize: (CGDirectDisplayID) -> CGSize = { CGDisplayScreenSize($0) }) {
+        func density(_ screen: Screen) -> CGFloat? {
+            let reported = memory.size(for: screen.uuid.isEmpty ? "id:\(screen.id)" : screen.uuid,
+                                       reported: physicalSize(screen.id))
+            screen.reportedDiagonalInches = SpannedGeometry.diagonalInches(millimetres: reported)
+            // The diagonal is the panel's: split by the reported shape when there is one, so
+            // a resolution of another shape is handled as for a reported size.
+            let entered = screen.uuid.isEmpty ? nil : diagonals[screen.uuid].flatMap { diagonal in
+                SpannedGeometry.physicalSize(diagonalInches: diagonal, shape: reported)
+                    ?? SpannedGeometry.physicalSize(diagonalInches: diagonal, shape: screen.bottomLeftFrame.size)
+            }
+            screen.usesEnteredSize = enabled && entered != nil
+            let density = SpannedGeometry.pointsPerMillimetre(points: screen.bottomLeftFrame.size, millimetres: entered ?? reported)
+            screen.enteredPointsPerMillimetre = screen.usesEnteredSize ? density : nil
+            return density
+        }
+        // Read in every mode, so that a size seen under another mode is remembered.
+        let densities = screens.map(density)
+        let mainIndex = screens.firstIndex(where: \.isMain)
+        let mainDensity = mainIndex.flatMap { densities[$0] }
+        let scales: [CGFloat] = screens.indices.map { index in
+            guard enabled, !screens[index].isMain else { return 1 }
+            return SpannedGeometry.physicalScale(density: densities[index], mainDensity: mainDensity)
+        }
+        let frames = SpannedGeometry.virtualFrames(frames: screens.map(\.bottomLeftFrame), scales: scales,
+                                                   mainIndex: mainIndex ?? 0)
+        for (index, screen) in screens.enumerated() {
+            screen.spannedScale = scales[index]
+            screen.spannedFrame = frames[index]
+        }
+    }
+
+    /// A centimetre in the main display's points by the size entered for it, for the Spanned
+    /// margins. Nil while no entered size is in use for it: the reported width stands.
+    /// The margins were converted by the reported width even after it was corrected.
+    static func enteredCentimetreInPoints(_ screens: [Screen]) -> CGFloat? {
+        guard let density = screens.first(where: \.isMain)?.enteredPointsPerMillimetre,
+              density.isFinite, density > 0 else { return nil }
+        return density * 10
+    }
 
     /// The detected display list. Rebuilt by `detectDisplays()` (the
     /// Companion from main; the wallpaper extension only from its handler
@@ -160,6 +258,8 @@ final class DisplayDetection: NSObject {
                                        uuid: DisplayDetection.displayUUID(for: screenID)))
             }
         }
+        DisplayDetection.applyPhysicalSizes(to: detected)
+        if let centimetre = DisplayDetection.enteredCentimetreInPoints(detected) { cmInPoints = centimetre }
         // Publish once; the zeroed-origin passes below mutate the Screen
         // objects in place and read the list through the accessor.
         screens = detected
@@ -253,7 +353,8 @@ final class DisplayDetection: NSObject {
         screens
             .map { s -> String in
                 let f = s.bottomLeftFrame
-                return "\(s.id):\(Int(f.minX)),\(Int(f.minY)),\(Int(f.width)),\(Int(f.height))@\(s.backingScaleFactor)"
+                let physical = s.spannedScale == 1 ? "" : "×\(s.spannedScale)"
+                return "\(s.id):\(Int(f.minX)),\(Int(f.minY)),\(Int(f.width)),\(Int(f.height))@\(s.backingScaleFactor)\(physical)"
             }
             .sorted()
             .joined(separator: "|")
@@ -287,7 +388,7 @@ final class DisplayDetection: NSObject {
             }
 
             screen.zeroedOrigin = SpannedGeometry.zeroedOrigin(
-                frame: screen.bottomLeftFrame,
+                frame: screen.spannedFrame,
                 globalOrigin: orect.origin,
                 borders: (leftScreens, belowScreens),
                 leftMargin: leftMargin(),
@@ -304,14 +405,15 @@ final class DisplayDetection: NSObject {
             var offsetleft: CGFloat = 0
             var offsettop: CGFloat = 0
 
+            // The stored margins are keyed by the display's real position.
             if let display = findDisplayAdvancedMargins(posx: screen.bottomLeftFrame.origin.x, posy: screen.bottomLeftFrame.origin.y) {
                 offsetleft = display.offsetleft
                 offsettop = display.offsettop
             }
 
             // These are NOT zeroed at this point !!!
-            screen.zeroedOrigin = CGPoint(x: screen.bottomLeftFrame.origin.x + (offsetleft * cmInPoints),
-                                          y: screen.bottomLeftFrame.origin.y + (offsettop * cmInPoints))
+            screen.zeroedOrigin = CGPoint(x: screen.spannedFrame.origin.x + (offsetleft * cmInPoints),
+                                          y: screen.spannedFrame.origin.y + (offsettop * cmInPoints))
         }
 
         // We get an intermediate representation of whole bunch, non zeroed
@@ -338,7 +440,7 @@ final class DisplayDetection: NSObject {
         guard let index = screens.firstIndex(where: { $0 === forScreen }) else {
             return (0, 0)
         }
-        return SpannedGeometry.borderCounts(for: index, frames: screens.map(\.bottomLeftFrame))
+        return SpannedGeometry.borderCounts(for: index, frames: screens.map(\.spannedFrame))
     }
 
     func leftMargin() -> CGFloat {
@@ -410,7 +512,7 @@ final class DisplayDetection: NSObject {
             // Now this is awkward... we precalculated this at detectdisplays->advancedZeroedOrigins
             return adv
         } else {
-            let bounds = SpannedGeometry.boundingRect(frames: screens.map(\.bottomLeftFrame))
+            let bounds = SpannedGeometry.boundingRect(frames: screens.map(\.spannedFrame))
             return CGRect(x: bounds.origin.x, y: bounds.origin.y,
                           width: bounds.width + (maxLeftScreens * leftMargin()),
                           height: bounds.height + (maxBelowScreens * belowMargin()))
@@ -427,11 +529,11 @@ final class DisplayDetection: NSObject {
             if screen.zeroedOrigin.y < minY {
                 minY = screen.zeroedOrigin.y
             }
-            if (screen.zeroedOrigin.x + CGFloat(screen.width)) > maxX {
-                maxX = screen.zeroedOrigin.x + CGFloat(screen.width)
+            if (screen.zeroedOrigin.x + screen.spannedFrame.width) > maxX {
+                maxX = screen.zeroedOrigin.x + screen.spannedFrame.width
             }
-            if (screen.zeroedOrigin.y + CGFloat(screen.height)) > maxY {
-                maxY = screen.zeroedOrigin.y + CGFloat(screen.height)
+            if (screen.zeroedOrigin.y + screen.spannedFrame.height) > maxY {
+                maxY = screen.zeroedOrigin.y + screen.spannedFrame.height
             }
         }
 
@@ -450,7 +552,7 @@ final class DisplayDetection: NSObject {
         } else {
             let frames = screens
                 .filter { screen in playing?.contains(screen.uuid) ?? true }
-                .map(\.bottomLeftFrame)
+                .map(\.spannedFrame)
             return SpannedGeometry.spannedCanvas(
                 activeFrames: frames,
                 globalOrigin: getGlobalScreenRect().origin,

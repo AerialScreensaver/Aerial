@@ -80,6 +80,45 @@ struct SpannedGeometryPropertyTests {
         }
     }
 
+    @Test("physical scales of 1 change nothing, for any layout")
+    func unitScalesChangeNothing() {
+        forAll(iterations: 300) { rng, _ in
+            let frames = (0..<rng.int(1...6)).map { _ in rng.displayFrame() }
+            let left = CGFloat(rng.int(0...300)), below = CGFloat(rng.int(0...300))
+            let plain = SpannedGeometry.spannedLayout(frames: frames, leftMargin: left, belowMargin: below)
+            let scaled = SpannedGeometry.spannedLayout(
+                frames: frames, leftMargin: left, belowMargin: below,
+                physicalScales: [CGFloat](repeating: 1, count: frames.count), mainIndex: rng.int(0...(frames.count - 1)))
+            #expect(plain.canvas == scaled.canvas, "\(rng.trail)")
+            #expect(plain.displays == scaled.displays, "\(rng.trail)")
+        }
+    }
+
+    @Test("displays of mixed densities: every window is covered by the canvas at its own scale")
+    func coverageAtMixedDensities() {
+        forAll(iterations: 400) { rng, iteration in
+            // Mostly arrangements, whose displays touch: only those reach the placement rule.
+            let frames = iteration % 4 == 0 ? (0..<rng.int(1...6)).map { _ in rng.displayFrame() }
+                                            : rng.arrangement(count: rng.int(1...6))
+            let scales = frames.indices.map { _ in CGFloat(rng.int(5...2000)) / 100 }   // believedScales
+            let layout = SpannedGeometry.spannedLayout(
+                frames: frames, leftMargin: CGFloat(rng.int(0...300)), belowMargin: CGFloat(rng.int(0...300)),
+                physicalScales: scales, mainIndex: rng.int(0...(frames.count - 1)))
+            #expect(layout.canvas.isFiniteRect, "\(rng.trail)")
+            for (index, display) in layout.displays.enumerated() {
+                let fullWindow = CGRect(origin: .zero, size: frames[index].size)
+                #expect(display.layerFrame.isFiniteRect, "\(rng.trail)")
+                // The canvas in this display's own points.
+                #expect(abs(display.layerFrame.width - layout.canvas.width * scales[index]) < Self.eps, "\(rng.trail) display=\(index)")
+                guard let slice = display.visibleSlice else {
+                    Issue.record("\(rng.trail) display \(index) not covered: layer=\(display.layerFrame) frame=\(frames[index])")
+                    continue
+                }
+                #expect(approxEqual(slice, fullWindow), "\(rng.trail) display=\(index) scales=\(scales) slice=\(slice) window=\(fullWindow)")
+            }
+        }
+    }
+
     @Test("subset active: the active displays are still fully covered, inactive ones never trap")
     func activeSubsetCoverage() {
         forAll(iterations: 400) { rng, _ in
@@ -115,6 +154,14 @@ struct SpannedGeometryPropertyTests {
             _ = SpannedGeometry.boundingRect(frames: frames)
             _ = SpannedGeometry.visibleSlice(layerFrame: rng.anyRect(), windowSize: CGSize(width: rng.anyCGFloat(), height: rng.anyCGFloat()))
             _ = SpannedGeometry.layerFrame(canvas: rng.anyRect(), zeroedOrigin: CGPoint(x: rng.anyCGFloat(), y: rng.anyCGFloat()))
+            _ = SpannedGeometry.layerFrame(canvas: rng.anyRect(), zeroedOrigin: CGPoint(x: rng.anyCGFloat(), y: rng.anyCGFloat()),
+                                           scale: rng.anyCGFloat())
+            let scales = frames.map { _ in rng.anyCGFloat() }
+            let physical = SpannedGeometry.spannedLayout(frames: frames, physicalScales: scales, mainIndex: rng.int(-1...6))
+            #expect(physical.displays.count == frames.count, "\(rng.trail)")
+            _ = SpannedGeometry.pointsPerMillimetre(points: CGSize(width: rng.anyCGFloat(), height: rng.anyCGFloat()),
+                                                    millimetres: CGSize(width: rng.anyCGFloat(), height: rng.anyCGFloat()))
+            _ = SpannedGeometry.physicalScale(density: rng.anyCGFloat(), mainDensity: rng.anyCGFloat())
         }
         // Empty topology: no displays, an empty canvas, nothing to slice.
         let empty = SpannedGeometry.spannedLayout(frames: [])

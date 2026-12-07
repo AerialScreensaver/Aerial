@@ -151,8 +151,7 @@ class OverlayEditorWindowController: NSWindowController {
         debugLog("[OverlayEditor] showEditorWindow, window=\(String(describing: window))")
         window?.center()
         showWindow(nil)
-        window?.makeKeyAndOrderFront(nil)
-        NSApp.activate(ignoringOtherApps: true)
+        if let window { MainActor.assumeIsolated { WindowFronting.front(window) } }
 
         // Show palette on open if state says so
         if editorState?.showPalette == true {
@@ -237,7 +236,7 @@ class OverlayEditorWindowController: NSWindowController {
             backing: .buffered,
             defer: false
         )
-        panel.title = "Overlays"
+        panel.title = String(localized: "Overlays")
         panel.becomesKeyOnlyIfNeeded = true
         panel.isFloatingPanel = true
         panel.isReleasedWhenClosed = false
@@ -288,7 +287,7 @@ class OverlayEditorWindowController: NSWindowController {
             backing: .buffered,
             defer: false
         )
-        panel.title = "Inspector"
+        panel.title = String(localized: "Inspector")
         panel.becomesKeyOnlyIfNeeded = false
         panel.isFloatingPanel = true
         panel.isReleasedWhenClosed = false

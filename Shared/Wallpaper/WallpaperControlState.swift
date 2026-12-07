@@ -217,6 +217,44 @@ struct WallpaperControlState: Codable, Equatable {
         MenuBarBackgroundStyle(rawValue: menuBarBackground) ?? .off
     }
 
+    /// "Smooth motion for videos under 240 FPS" (Settings › Advanced):
+    /// pictures between a video's frames are made up while it plays slowly
+    /// or slows down. nil = never changed, which is on for Macs with 16 GB
+    /// of memory or more and off below (`motionSmoothingDefault`). SDR
+    /// video only, never 240 FPS.
+    var motionSmoothing: Bool?
+
+    /// How those pictures are made, as a raw string (see
+    /// `MotionSmoothingMethod`); nil or unknown reads as `.warp`.
+    var motionSmoothingMethod: String?
+
+    /// "Keep full-quality smoothing on battery"; nil = off.
+    var motionSmoothingOnBattery: Bool?
+
+    /// "Slow down at transitions": the clock dips around each change of
+    /// video, for videos under 240 FPS with smoothing on; nil = on.
+    var slowdownAtTransitions: Bool?
+
+    var motionSmoothingEnabled: Bool { motionSmoothing ?? Self.motionSmoothingDefault() }
+
+    /// Whether smoothing is on for someone who never touched the switch:
+    /// only with 16 GB of memory or more. Smoothing a 4K video added about
+    /// 3.5 GB system-wide at the default quality and about 8 GB at the best
+    /// (measured on an M1 Ultra, 2026-12-06), too much to take unasked on a
+    /// smaller Mac. The Companion and the extension run on the same Mac, so
+    /// both read the same answer.
+    static func motionSmoothingDefault(memory: UInt64 = ProcessInfo.processInfo.physicalMemory) -> Bool {
+        memory >= 16 << 30
+    }
+
+    var slowdownAtTransitionsEnabled: Bool { slowdownAtTransitions ?? true }
+
+    var motionSmoothingMethodValue: MotionSmoothingMethod {
+        motionSmoothingMethod.flatMap(MotionSmoothingMethod.init(rawValue:)) ?? .warp
+    }
+
+    var motionSmoothingOnBatteryEnabled: Bool { motionSmoothingOnBattery ?? false }
+
     static let fileURL: URL = URL(
         fileURLWithPath: "/Users/Shared/Aerial/wallpaper-control.json"
     )
@@ -225,6 +263,39 @@ struct WallpaperControlState: Codable, Equatable {
     /// write to the file. Extensions register for this and re-read on
     /// wake.
     static let darwinNotificationName = "com.glouel.aerial.wallpaper-control"
+}
+
+/// How motion smoothing makes the pictures between two frames of a video
+/// below 240 FPS (`SlowdownCrossfade.Method` in the extension).
+enum MotionSmoothingMethod: String, CaseIterable, Codable {
+    /// Both frames shifted along the motion between them and mixed. Falls
+    /// back to a cross-fade where the Mac cannot estimate motion (Intel,
+    /// Low Power Mode, thermal pressure, little memory).
+    case warp
+    /// VideoToolbox frame generation on the last frame pairs, cross-faded
+    /// between. Sharper, far costlier (about 1.3 GB at 4K while it runs).
+    case frameGeneration
+    /// A plain mix of the two frames.
+    case crossfade
+
+    /// What Settings says when the extension reports the methods it is using
+    /// (`WallpaperStatusState.smoothingInUse`) and they are lighter than this one, or nil.
+    func fallbackNotice(inUse: [String]) -> String? {
+        let used = Set(inUse.compactMap(MotionSmoothingMethod.init(rawValue:)))
+        guard !used.isEmpty, !used.contains(self) else { return nil }
+        switch self {
+        case .crossfade:
+            return nil
+        case .warp:
+            return used.contains(.crossfade)
+                ? "Using Good right now: this Mac is on battery, in Low Power Mode, under thermal pressure, or cannot estimate motion."
+                : nil
+        case .frameGeneration:
+            return used.contains(.warp)
+                ? "Using Better right now: Best cannot keep up on this Mac at the current playback speed."
+                : "Using Good right now: this Mac is on battery, in Low Power Mode, under thermal pressure, or cannot estimate motion."
+        }
+    }
 }
 
 // Tolerant decoding: fields added over time (settingsGeneration,
@@ -272,6 +343,10 @@ extension WallpaperControlState {
         menuBarGeometry = try c.decodeIfPresent([String: MenuBarGeometry].self, forKey: .menuBarGeometry) ?? [:]
         menuBarBlurStrength = try c.decodeIfPresent(Double.self, forKey: .menuBarBlurStrength)
         menuBarBlurAmount = try c.decodeIfPresent(Double.self, forKey: .menuBarBlurAmount)
+        motionSmoothing = try c.decodeIfPresent(Bool.self, forKey: .motionSmoothing)
+        motionSmoothingMethod = try c.decodeIfPresent(String.self, forKey: .motionSmoothingMethod)
+        motionSmoothingOnBattery = try c.decodeIfPresent(Bool.self, forKey: .motionSmoothingOnBattery)
+        slowdownAtTransitions = try c.decodeIfPresent(Bool.self, forKey: .slowdownAtTransitions)
     }
 }
 
@@ -326,6 +401,33 @@ enum SaverAcquireRule {
     /// already excludes previews and non-idle acquires.
     static func advancesAtLaunch(_ verdict: Verdict, desktopWallpaperActive: Bool, optionEnabled: Bool) -> Bool {
         optionEnabled && verdict.saverRunning && !desktopWallpaperActive
+    }
+}
+
+/// Extension-local reading of the persisted `systemAsleep` flag. A host
+/// full wake releases a stranded Companion flag (Companion killed while
+/// asleep) without rewriting the control file; the next Companion CHANGE
+/// of the flag drops that mask. The listener serializes access with its
+/// state lock. (From the Magic Window Air port of the 💤 pause.)
+struct SystemSleepPauseState {
+    private(set) var companionAsleep: Bool
+    private var hostWokeSinceSleepSignal = false
+
+    init(companionAsleep: Bool) {
+        self.companionAsleep = companionAsleep
+    }
+
+    var isAsleep: Bool { companionAsleep && !hostWokeSinceSleepSignal }
+
+    mutating func update(companionAsleep: Bool) {
+        if self.companionAsleep != companionAsleep {
+            hostWokeSinceSleepSignal = false
+        }
+        self.companionAsleep = companionAsleep
+    }
+
+    mutating func noteHostDidWake() {
+        hostWokeSinceSleepSignal = true
     }
 }
 

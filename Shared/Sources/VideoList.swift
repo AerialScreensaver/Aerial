@@ -689,9 +689,12 @@ class VideoList {
 
         warnLog("Empty playlist, not good !")
 
-        if lastPluckedFromPlaylist != nil {
+        // Repeating the last video is meant for "the condition changed and
+        // nothing matches" (so it may be out of rotation by now), but a
+        // video the user has hidden since must not come back through here.
+        if let last = lastPluckedFromPlaylist, !PrefsVideos.hidden.contains(last.id) {
             warnLog("Repeating last played video, after condition change not met !")
-            return lastPluckedFromPlaylist!
+            return last
         } else {
             // Start with a shuffled list
             let shuffled = videos.shuffled()

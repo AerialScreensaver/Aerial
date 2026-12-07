@@ -110,6 +110,37 @@ extension SeededGenerator {
                width: CGFloat(int(1...8192)), height: CGFloat(int(1...8192)))
     }
 
+    /// Displays as System Settings arranges them: the first at the origin, each of the others
+    /// against a side of an earlier one and sharing some of its edge. Frames from
+    /// `displayFrame()` do not touch, so nothing that goes by shared edges runs on them.
+    mutating func arrangement(count: Int) -> [CGRect] {
+        var frames: [CGRect] = []
+        for _ in 0..<count {
+            let size = CGSize(width: CGFloat(int(1...8192)), height: CGFloat(int(1...8192)))
+            guard let parent = frames.randomElement(using: &self) else {
+                frames.append(CGRect(origin: .zero, size: size)); continue
+            }
+            // Level ends and centres are the cases the placement rule turns on.
+            func low(_ parentLow: CGFloat, _ parentLength: CGFloat, _ length: CGFloat) -> CGFloat {
+                switch int(0...5) {
+                case 0: return parentLow
+                case 1: return parentLow + parentLength - length
+                case 2: return parentLow + (parentLength - length) / 2
+                default: return parentLow - length + CGFloat(int(1...Int(parentLength + length) - 1))
+                }
+            }
+            let origin: CGPoint
+            switch int(0...3) {
+            case 0: origin = CGPoint(x: parent.maxX, y: low(parent.minY, parent.height, size.height))
+            case 1: origin = CGPoint(x: parent.minX - size.width, y: low(parent.minY, parent.height, size.height))
+            case 2: origin = CGPoint(x: low(parent.minX, parent.width, size.width), y: parent.maxY)
+            default: origin = CGPoint(x: low(parent.minX, parent.width, size.width), y: parent.minY - size.height)
+            }
+            frames.append(CGRect(origin: origin, size: size))
+        }
+        return frames
+    }
+
     mutating func anyRect() -> CGRect {
         CGRect(x: anyCGFloat(), y: anyCGFloat(), width: anyCGFloat(), height: anyCGFloat())
     }

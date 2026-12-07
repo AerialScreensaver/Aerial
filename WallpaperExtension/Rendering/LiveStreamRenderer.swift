@@ -118,6 +118,9 @@ final class LiveStreamRenderer: @unchecked Sendable {
     /// `requestRendererSwitch`.
     var selectNext: (() -> PlaybackSelection?)?
     var selectPrevious: (() -> PlaybackSelection?)?
+    /// The pop of a jump (or of a playlist cut): lands on the entry the
+    /// scope was jumped to, which a routine pop leaves alone.
+    var selectForJump: (() -> PlaybackSelection?)?
     /// The popped entry needs the other engine — the handler tears this
     /// renderer down and builds the right one in its place.
     var requestRendererSwitch: ((PlaybackSelection) -> Void)?
@@ -625,10 +628,13 @@ final class LiveStreamRenderer: @unchecked Sendable {
         published.withLockUnchecked { $0.lastSample }.flatMap { CMSampleBufferGetImageBuffer($0) }
     }
 
+    func snapshotImageBuffer() -> CVPixelBuffer? { presentingImageBuffer() }
+
     // MARK: - Live config (no-ops: live is rate-locked, no transitions)
 
     func setNominalRate(_ rate: Double) {}
     func setTransitionConfig(_ config: TransitionConfig) {}
+    func motionSmoothingSettingsDidChange() {}
 
     // MARK: - Deep pause
 
@@ -661,7 +667,7 @@ final class LiveStreamRenderer: @unchecked Sendable {
             // A layer coming from the file engine still carries that
             // engine's stopped timebase and unpresented frames — live
             // frames queued behind them without ever being released.
-            SubscriberLayerHandover.adopt(layer, timebase: nil)
+            SubscriberLayerHandover.adopt(layer, timebase: nil, owner: self)
             subscribers.append(layer)
             debugLog("  [LiveStream] subscriber +1 → \(subscribers.count) total")
             // Instant join with the most recent frame.
@@ -679,7 +685,7 @@ final class LiveStreamRenderer: @unchecked Sendable {
             enqueueGates.removeValue(forKey: ObjectIdentifier(layer))
             // Leave no live frame behind for the next engine: the file
             // engine's feed never started on a layer that still held them.
-            SubscriberLayerHandover.release(layer, from: nil)
+            SubscriberLayerHandover.release(layer, from: nil, owner: self)
             debugLog("  [LiveStream] subscriber -1 → \(subscribers.count) total")
             publish()
         }
@@ -732,7 +738,7 @@ final class LiveStreamRenderer: @unchecked Sendable {
         queue.async { [weak self] in
             guard let self, isRunning else { return }
             debugLog("  [LiveStream] jumpNow() invoked")
-            rotate(using: selectNext)
+            rotate(using: selectForJump ?? selectNext)
         }
     }
 

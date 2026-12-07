@@ -40,6 +40,12 @@ struct Battery {
         return result
     }
 
+    /// Whether the Mac is running from its battery, without a log line: for callers that
+    /// ask every few seconds.
+    static var onBatteryPower: Bool {
+        IOPSGetTimeRemainingEstimate() != kIOPSTimeRemainingUnlimited
+    }
+
     static func isUnplugged() -> Bool {
         #if DEBUG
         switch simulationState {

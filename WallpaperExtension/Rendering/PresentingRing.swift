@@ -75,6 +75,14 @@ struct PresentingRing<Payload> {
         return entries.min(by: { $0.pts < $1.pts })?.payload
     }
 
+    /// The entry on screen at `now` (newest PTS at or below it, nil when
+    /// nothing has presented yet) and the entry that follows it (earliest
+    /// PTS above `now`). The two frames a moment lies between.
+    func bracketing(at now: CMTime) -> (current: (pts: CMTime, payload: Payload)?, next: (pts: CMTime, payload: Payload)?) {
+        (entries.filter { $0.pts <= now }.max(by: { $0.pts < $1.pts }),
+         entries.filter { $0.pts > now }.min(by: { $0.pts < $1.pts }))
+    }
+
     /// All not-yet-presented payloads, oldest first.
     func inflight(after now: CMTime) -> [Payload] {
         entries.filter { $0.pts > now }

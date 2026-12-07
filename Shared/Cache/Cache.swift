@@ -439,12 +439,13 @@ struct Cache {
             let byteCountFormatter =  ByteCountFormatter()
             byteCountFormatter.allowedUnits = .useGB
             byteCountFormatter.countStyle = .file
+            byteCountFormatter.allowsNonnumericFormatting = false   // "0 GB", not "Zero KB"
             let sizeToDisplay = byteCountFormatter.string(for: folderSize) ?? ""
             return sizeToDisplay
         }
 
         // In case it fails somehow
-        return "No cache found"
+        return String(localized: "No cache found")
     }
 
     // MARK: - Helpers
@@ -608,6 +609,14 @@ struct Cache {
         }
     }
 
+    /// A monthly rotation is due one calendar month after the last one
+    /// (the same month the cutoff above counts back).
+    static func monthlyRotationDue(lastRun: Date?, now: Date = Date(), calendar: Calendar = .current) -> Bool {
+        guard let lastRun else { return true }
+        guard let due = calendar.date(byAdding: .month, value: 1, to: lastRun) else { return true }
+        return now >= due
+    }
+
     static func outdatedVideos() -> [AerialVideo] {
         guard PrefsCache.enableManagement else {
             return []
@@ -645,13 +654,18 @@ struct Cache {
     /// rotation before in rotation), oldest first, until under the limit.
     /// `protecting` = ids that must survive — the videos on screen right
     /// now (callers read them from the wallpaper status echo).
-    static func freeCache(protecting protected: Set<String> = []) {
+    ///
+    /// Returns how many OUTDATED videos were replaced (hidden-video
+    /// deletions are housekeeping, not a rotation): the caller stamps the
+    /// cadence only when that is above zero.
+    @discardableResult
+    static func freeCache(protecting protected: Set<String> = []) -> Int {
         guard PrefsCache.enableManagement else {
-            return
+            return 0
         }
         guard isAvailable else {
             debugLog("💽 freeCache skipped — external cache image not attached")
-            return
+            return 0
         }
 
         // One summary line per rotation pass, on every exit path, so a field
@@ -667,17 +681,19 @@ struct Cache {
 
         // We may be good ?
         if hasSomeFreeSpace() {
-            return
+            return 0
         }
 
         // Step 2 + 3 : outdated videos, out of rotation first, then the rest
         let evictables = outdatedVideos()
         if evictables.isEmpty {
             debugLog("No outdated videos, we won't delete anything")
-            return
+            return 0
         }
-        removed += evict(evictables, protecting: protected, reason: "outdated")
+        let rotated = evict(evictables, protecting: protected, reason: "outdated")
+        removed += rotated
         // At this point we can't do more
+        return rotated
     }
 
     /// Two passes over `candidates` (already oldest first): videos out of

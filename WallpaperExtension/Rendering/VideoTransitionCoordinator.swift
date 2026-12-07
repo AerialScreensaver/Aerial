@@ -159,6 +159,20 @@ final class VideoTransitionCoordinator: @unchecked Sendable {
         return ring.withLockUnchecked { $0.presenting(at: now) }
     }
 
+    /// The sample on screen, the one after it, and the timebase time they
+    /// were picked at: the two frames motion smoothing mixes
+    /// (`SlowdownLandingPresenter`). Any-thread, like `presentingSample()`.
+    /// `following` is the sample after `next`: the pair the clock enters next, which
+    /// continuous smoothing makes its first picture of a refresh ahead.
+    func bracketingSamples() -> (current: CMSampleBuffer?, next: CMSampleBuffer?, following: CMSampleBuffer?, now: CMTime) {
+        let now = CMTimebaseGetTime(timebase)
+        return ring.withLockUnchecked { ring in
+            let pair = ring.bracketing(at: now)
+            let ahead = ring.inflight(after: now)
+            return (pair.current?.payload, pair.next?.payload, ahead.count > 1 ? ahead[1] : nil, now)
+        }
+    }
+
     /// All not-yet-presented samples, oldest first. Replayed into a
     /// freshly-joined or freshly-flushed layer so it keeps presenting on
     /// the shared timebase instead of holding one primed frame until its
@@ -224,6 +238,15 @@ final class VideoTransitionCoordinator: @unchecked Sendable {
         debugLog("  [Transition] cancelled (\(reason))")
     }
 
+    /// The rate playback runs at when nothing is easing it, for the fast-rate cap: the
+    /// renderer's, which knows about the dip at a cut. Queue-confined like `config`.
+    var baseRate: (() -> Double)?
+
+    /// How long a natural boundary's fade lasts with playback at `baseRate`. Call on `queue`.
+    func boundaryDuration(baseRate: Double) -> Double {
+        baseRate >= 0.5 ? min(config.duration, Self.fastRateDurationCap) : config.duration
+    }
+
     private func boundaryTimerFired() {
         // One-shot: park the timer first (the timebase would otherwise
         // keep the stale deadline alive across rate changes).
@@ -255,7 +278,9 @@ final class VideoTransitionCoordinator: @unchecked Sendable {
         let rate = Double(CMTimebaseGetRate(timebase))
         let remaining = CMTimeSubtract(fired.cutTime, CMTimebaseGetTime(timebase)).seconds
         let delay = rate > 0.001 ? min(max(remaining / rate, 0), 1.0) : 0
-        let duration = rate >= 0.5 ? min(config.duration, Self.fastRateDurationCap) : config.duration
+        // Judged by the rate playback has without a cut's dip (`baseRate`): a dip to 0.4× in
+        // the screen saver is still fast playback, and keeps the short fade.
+        let duration = boundaryDuration(baseRate: baseRate?() ?? rate)
 
         debugLog("  [Transition] fire tb=\(String(format: "%.2f", CMTimebaseGetTime(timebase).seconds))s delay=\(String(format: "%.2f", delay))s duration=\(String(format: "%.2f", duration))s ghosts=\(subs.count)")
         runGhosts(on: subs, sample: sample, style: config.style, duration: duration, startDelay: delay)

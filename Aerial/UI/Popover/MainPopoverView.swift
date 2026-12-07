@@ -38,10 +38,18 @@ struct MainPopoverView: View {
         // (2026-07-25 sample). Unmounted views can't animate, tick, or
         // subscribe; section `.onAppear`s re-run on every open, which
         // is exactly the refresh the old willShow observers provided.
-        if visibility.isShown {
-            popoverContent
-        } else {
-            Color.clear.frame(width: 380, height: 1)
+        Group {
+            if visibility.isShown {
+                popoverContent
+            } else {
+                Color.clear.frame(width: 380, height: 1)
+            }
+        }
+        // On the persistent outer view, not on `popoverContent`: that tree
+        // is unmounted while the popover is closed, so a change made in
+        // Settings then was missed and stayed unapplied until relaunch.
+        .onReceive(NotificationCenter.default.publisher(for: .popoverSolidBackgroundDidChange)) { notification in
+            solidBackground = (notification.object as? Bool) ?? Preferences.popoverSolidBackground
         }
     }
 
@@ -129,11 +137,11 @@ struct MainPopoverView: View {
         }
         .padding(12)
         .frame(width: 380)
-        .background(solidBackground ? Color(NSColor.windowBackgroundColor) : Color.clear)
-        .tint(.aerial)
-        .onReceive(NotificationCenter.default.publisher(for: .popoverSolidBackgroundDidChange)) { notification in
-            solidBackground = (notification.object as? Bool) ?? Preferences.popoverSolidBackground
+        .background {
+            // Past the safe area: under the popover's pointer too.
+            if solidBackground { Color(NSColor.windowBackgroundColor).ignoresSafeArea() }
         }
+        .tint(.aerial)
         .onReceive(updateAvailablePublisher) { newValue in
             updateAvailable = newValue
         }
@@ -177,7 +185,7 @@ struct MainPopoverView: View {
     private func refreshSetupChecks() {
         let chosen = Preferences.wallpaperModeChosen
         let wantsWallpaper = Preferences.wallpaperMode == .paused || Preferences.wallpaperMode == .animated
-        wallpaperNeedsSetup = chosen && wantsWallpaper && (WallpaperControl.isAerialSystemWallpaper() != true)
+        wallpaperNeedsSetup = chosen && wantsWallpaper && !WallpaperControl.isAerialDesktopOnLiveSpace()
         screensaverNeedsSetup = chosen && (WallpaperControl.isAerialSystemScreensaver() != true)
     }
 }

@@ -21,7 +21,7 @@ final class SettingsWindowController: NSWindowController {
             backing: .buffered,
             defer: false
         )
-        window.title = "Aerial Settings"
+        window.title = String(localized: "Aerial Settings")
         window.contentViewController = hosting
         window.isReleasedWhenClosed = false
         window.minSize = NSSize(width: 950, height: 700)
@@ -35,13 +35,14 @@ final class SettingsWindowController: NSWindowController {
             openWindow(id: "aerialSettings")
             // An accessory app opening a SwiftUI window from the popover
             // can leave it frontmost but inactive (grey controls on the
-            // first open after launch). Activate explicitly, as the
-            // NSWindow path below always did.
-            NSApp.activate(ignoringOtherApps: true)
+            // first open after launch), and an app that is already active
+            // (Settings opened from the Video Library) does not put the
+            // window on top by itself. Activate AND front, now and once
+            // the window exists.
+            WindowFronting.shared.request(.settings)
         } else {
             shared.showWindow(nil)
-            shared.window?.makeKeyAndOrderFront(nil)
-            NSApp.activate(ignoringOtherApps: true)
+            if let window = shared.window { WindowFronting.front(window) }
         }
     }
 

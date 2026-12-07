@@ -253,6 +253,14 @@ struct Preferences {
         set { manager.setValue(newValue, forKeyPath: \.agentRestartedForIdentity) }
     }
 
+    /// Bundled-appex identity the missing-extension check has dealt with
+    /// (screen-saver-only installs: once per build) — see
+    /// `WallpaperExtensionHealth`.
+    static var agentCheckedForIdentity: String? {
+        get { manager.getValue(forKeyPath: \.agentCheckedForIdentity) }
+        set { manager.setValue(newValue, forKeyPath: \.agentCheckedForIdentity) }
+    }
+
     // MARK: - Now Playing Sources
 
     /// Reverse-DNS identifiers of enabled NowPlayingSource providers.

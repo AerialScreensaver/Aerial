@@ -20,7 +20,7 @@ class Locations: NSObject {
         let lon = PrefsTime.cachedLongitude
         guard lat != 0 || lon != 0 else {
             debugLog("Locations: no cached coordinates available")
-            failure("No cached coordinates")
+            failure(String(localized: "No cached coordinates"))
             return
         }
         debugLog("Locations: using cached coordinates (\(lat), \(lon))")

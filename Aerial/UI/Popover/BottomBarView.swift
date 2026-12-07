@@ -25,7 +25,10 @@ struct BottomBarView: View {
     /// dismounted while closed — and live-updated via the pref
     /// notification for the rare open-while-toggling case.
     @State private var showRestartButton = Preferences.showRestartWallpaperButton
-    @State private var isRestarting = false
+    /// Process-wide (see `AgentRestartActivity`): survives this view being
+    /// unmounted and remounted while a restart runs.
+    @ObservedObject private var restartActivity = AgentRestartActivity.shared
+    private var isRestarting: Bool { restartActivity.inFlight }
 
     var body: some View {
         HStack(spacing: 8) {
@@ -39,8 +42,10 @@ struct BottomBarView: View {
 
             // Settings button
             Button(action: {
-                SettingsWindowController.show(via: openWindow)
+                // Popover first: its close can hand activation back to
+                // the previous app after the window was fronted.
                 onOpenSettings()
+                SettingsWindowController.show(via: openWindow)
             }) {
                 chipLabel(icon: "gear")
             }
@@ -51,8 +56,8 @@ struct BottomBarView: View {
 
             // Video Browser button
             Button(action: {
-                VideoBrowserWindowController.show(via: openWindow)
                 onOpenVideoBrowser()
+                VideoBrowserWindowController.show(via: openWindow)
             }) {
                 chipLabel(icon: "film.stack")
             }
@@ -97,9 +102,7 @@ struct BottomBarView: View {
 
     private func restartWallpaperAgent() {
         Task { @MainActor in
-            isRestarting = true
             await WallpaperExtensionHealth.restartAgentAndReload(reason: "Menu bar button")
-            isRestarting = false
         }
     }
 
