@@ -42,6 +42,11 @@ final class VideoDownload: NSObject, URLSessionDownloadDelegate {
     /// pass queues the right rendition.
     static let renditionChangedErrorMessage = "Rendition changed in flight — discarded"
 
+    /// Error message used when the cache cannot admit a download.
+    /// `DownloadCoordinator` does not retry it. Critical picks pass over
+    /// the video for the same backoff as any transient failure.
+    static let cacheLimitErrorMessage = "Cache limit — download discarded"
+
     weak var delegate: VideoDownloadDelegate?
     let video: AerialVideo
     /// The URL we actually asked for. `video.url` follows the *current*
@@ -161,6 +166,15 @@ final class VideoDownload: NSObject, URLSessionDownloadDelegate {
             return
         }
 
+        if video.source.isCachable, PrefsCache.enableManagement, !PrefsCache.unlimitedCache,
+           !canAdmitDownload(at: location, destination: destinationURL) {
+            try? FileManager.default.removeItem(at: location)
+            VideoDownloadResume.clear(videoId: video.id)
+            delegate?.videoDownload(self, finished: false, errorMessage: VideoDownload.cacheLimitErrorMessage)
+            session.invalidateAndCancel()
+            return
+        }
+
         do {
             // Remove any existing file at the destination
             let fm = FileManager.default
@@ -254,6 +268,16 @@ final class VideoDownload: NSObject, URLSessionDownloadDelegate {
             delegate?.videoDownload(self, finished: false, errorMessage: error.localizedDescription)
         }
         session.invalidateAndCancel()
+    }
+
+    private func canAdmitDownload(at location: URL, destination: URL) -> Bool {
+        let size = try? location.resourceValues(forKeys: [.totalFileAllocatedSizeKey, .fileSizeKey])
+        guard let bytes = size?.totalFileAllocatedSize ?? size?.fileSize else {
+            errorLog("Cache admission: could not measure download of \(video.id) — discarded")
+            return false
+        }
+        return Cache.makeRoom(forIncomingBytes: bytes, incomingVideoId: video.id,
+                              protecting: Cache.nowPlayingProvider(), destination: destination)
     }
 
     /// Reads up to a few KB off the temp file URLSession leaves behind
