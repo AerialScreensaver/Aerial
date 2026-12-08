@@ -529,6 +529,11 @@ struct DownloadBookkeepingTests {
         #expect(CriticalDownloadRule.failureBackoff(error: VideoDownload.renditionChangedErrorMessage) == nil)
     }
 
+    @Test("A download discarded at the cache limit backs off critical picks")
+    func cacheLimitBackoff() {
+        #expect(CriticalDownloadRule.failureBackoff(error: VideoDownload.cacheLimitErrorMessage) == CriticalDownloadRule.transientBackoff)
+    }
+
     @Test("A file the server refuses backs off for hours; anything else for minutes")
     func backoffLengths() {
         let prefix = VideoDownload.httpErrorMessagePrefix

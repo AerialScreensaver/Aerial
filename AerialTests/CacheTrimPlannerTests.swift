@@ -81,6 +81,120 @@ struct CacheTrimPlannerTests {
     }
 }
 
+@Suite("Cache admission planner")
+struct CacheAdmissionPlannerTests {
+
+    private typealias C = CacheTrimPlanner.Candidate
+
+    private func plan(current: Int, incoming: Int, limit: Int, _ candidates: [C] = [],
+                      protecting: Set<String> = []) -> CacheAdmissionPlanner.Result {
+        CacheAdmissionPlanner.plan(currentBytes: current, incomingBytes: incoming, limitBytes: limit,
+                                   candidates: candidates, protecting: protecting)
+    }
+
+    @Test("a download that fits leaves cached videos alone, including at the exact limit")
+    func fitsWithoutEviction() {
+        let old = C(id: "old", bytes: 20, isHidden: true, inRotation: false, order: 0)
+        for incoming in [19, 20] {
+            let result = plan(current: 80, incoming: incoming, limit: 100, [old])
+            #expect(result.admitted)
+            #expect(result.ids.isEmpty)
+            #expect(result.bytes == 0)
+        }
+    }
+
+    @Test("evicts in tier order, oldest first, while protecting the playing video")
+    func evictionOrder() {
+        let result = plan(current: 100, incoming: 50, limit: 100, [
+            C(id: "playing", bytes: 40, isHidden: true, inRotation: true, order: 0, isDisabledSource: true),
+            C(id: "rotating-new", bytes: 10, isHidden: false, inRotation: true, order: 6),
+            C(id: "rotating", bytes: 10, isHidden: false, inRotation: true, order: 1),
+            C(id: "free-new", bytes: 10, isHidden: false, inRotation: false, order: 3),
+            C(id: "free-old", bytes: 10, isHidden: false, inRotation: false, order: 2),
+            C(id: "hidden", bytes: 10, isHidden: true, inRotation: false, order: 4),
+            C(id: "disabled", bytes: 10, isHidden: false, inRotation: true, order: 5, isDisabledSource: true),
+        ], protecting: ["playing"])
+        #expect(result.admitted)
+        #expect(result.ids == ["disabled", "hidden", "free-old", "free-new", "rotating"])
+        #expect(result.bytes == 50)
+    }
+
+    @Test("a video larger than the limit is discarded without evicting anything")
+    func oversized() {
+        let old = C(id: "old", bytes: 100, isHidden: true, inRotation: false, order: 0)
+        let result = plan(current: 100, incoming: 101, limit: 100, [old])
+        #expect(!result.admitted)
+        #expect(result.ids.isEmpty)
+        #expect(result.bytes == 0)
+    }
+
+    @Test("insufficient evictable bytes leaves every candidate in place")
+    func insufficientCandidates() {
+        let old = C(id: "old", bytes: 29, isHidden: true, inRotation: false, order: 0)
+        let result = plan(current: 80, incoming: 50, limit: 100, [old])
+        #expect(!result.admitted)
+        #expect(result.ids.isEmpty)
+        #expect(result.bytes == 0)
+    }
+
+    @Test("reservations count toward the limit and may fill it exactly")
+    func pendingBytes() {
+        #expect(CacheAdmissionPlanner.canQueue(currentBytes: 70, pendingBytes: 10, estimateBytes: 20, limitBytes: 100))
+        #expect(!CacheAdmissionPlanner.canQueue(currentBytes: 70, pendingBytes: 11, estimateBytes: 20, limitBytes: 100))
+    }
+
+    @Test("one eviction can make a required download fit exactly")
+    func oneEvictionIsEnough() {
+        #expect(CacheAdmissionPlanner.canQueueAfterEvicting(currentBytes: 90, victimBytes: 20, pendingBytes: 10,
+                                                            estimateBytes: 20, limitBytes: 100))
+    }
+
+    @Test("keep the victim if one eviction falls short")
+    func oneEvictionFallsShort() {
+        #expect(!CacheAdmissionPlanner.canQueueAfterEvicting(currentBytes: 90, victimBytes: 19, pendingBytes: 10,
+                                                             estimateBytes: 20, limitBytes: 100))
+    }
+
+    @Test("keep the victim when reservations alone exceed the limit")
+    func reservationsExcludeEviction() {
+        #expect(!CacheAdmissionPlanner.canQueueAfterEvicting(currentBytes: 90, victimBytes: 90, pendingBytes: 101,
+                                                             estimateBytes: 1, limitBytes: 100))
+    }
+
+    @Test("two evaluations before any landing respect a 5 GB limit even with low estimates")
+    func backToBackEvaluations() {
+        let mb = 1_000_000
+        let limit = 5_000 * mb
+        var current = 4_400 * mb
+        let estimate = 300 * mb
+        var pending = 0
+        var queued: [Int] = []
+        for batch in [[854, 849, 643], [621, 603, 588]] {
+            for sizeMB in batch where CacheAdmissionPlanner.canQueue(currentBytes: current, pendingBytes: pending,
+                                                                     estimateBytes: estimate, limitBytes: limit) {
+                pending += estimate
+                queued.append(sizeMB)
+                #expect(current + pending <= limit)
+            }
+        }
+        #expect(queued == [854, 849])
+
+        // Only one old video can be evicted. Its space admits the first download.
+        var candidates = [C(id: "old", bytes: 1_000 * mb, isHidden: true, inRotation: false, order: 0)]
+        for sizeMB in queued {
+            let result = plan(current: current, incoming: sizeMB * mb, limit: limit, candidates)
+            pending -= estimate
+            if result.admitted {
+                current += sizeMB * mb - result.bytes
+                candidates.removeAll { result.ids.contains($0.id) }
+            }
+            #expect(current + pending <= limit)
+        }
+        #expect(current == 4_254 * mb)
+        #expect(pending == 0)
+    }
+}
+
 /// Every evictor exempts the videos of user playlists; this is the id set
 /// they exempt, read from the manifests on disk.
 @Suite("User playlist video ids (eviction exemption)")
