@@ -158,4 +158,18 @@ struct PlaylistPropertyTests {
             #expect(playlist.entries.first?.videoId != last, "\(rng.trail)")
         }
     }
+
+    /// Two ids, one of them on every entry but one: most shuffles begin
+    /// with the video that just played, so the eight retries run out and
+    /// the swap after them is what keeps the rule.
+    @Test("reshuffle never starts on the video that just played, even when the retries run out")
+    func reshuffleNeverReplaysWhenAnotherVideoExists() {
+        forAll(iterations: 200) { rng, _ in
+            let ids = Array(repeating: "same", count: 40) + ["other"]
+            var playlist = make(ids.shuffled(using: &rng) + ["same"], current: 41, mode: .shuffle)
+            playlist.reshuffleEntries()
+            #expect(playlist.entries.first?.videoId == "other", "\(rng.trail)")
+            #expect(playlist.entries.count == 42)
+        }
+    }
 }

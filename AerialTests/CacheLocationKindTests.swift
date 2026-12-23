@@ -128,4 +128,30 @@ struct CacheLocationKindTests {
         ])
         #expect(LegacyExternalCacheMigration.plan(folder: dir + "/nope", cacheDir: "/c", sourcesDir: "/s").isEmpty)
     }
+
+    /// My Videos and other local folders play from the user's own files:
+    /// hiding one must never let the rotation delete it.
+    @Test("Hiding a video deletes only a file the cache downloaded")
+    func hiddenVideoDeletion() {
+        #expect(Cache.hiddenVideoIsDeleted(isHidden: true, sourceIsCachable: true, isLive: false))
+        #expect(!Cache.hiddenVideoIsDeleted(isHidden: true, sourceIsCachable: false, isLive: false), "the user's own file")
+        #expect(!Cache.hiddenVideoIsDeleted(isHidden: false, sourceIsCachable: true, isLive: false))
+        #expect(!Cache.hiddenVideoIsDeleted(isHidden: true, sourceIsCachable: true, isLive: true))
+    }
+
+    /// The Settings switch reads the attribute `tmutil addexclusion` sets
+    /// (measured on macOS 27: a binary property list holding
+    /// "com.apple.backupd"), without running tmutil.
+    @Test("The Time Machine exclusion is read from the folder's own attribute")
+    func timeMachineAttribute() throws {
+        let folder = FileManager.default.temporaryDirectory.appendingPathComponent("aerial-tm-\(UUID().uuidString)")
+        try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
+        defer { try? FileManager.default.removeItem(at: folder) }
+        #expect(!TimeMachine.hasExclusionAttribute(atPath: folder.path))
+        let value = try PropertyListSerialization.data(fromPropertyList: "com.apple.backupd", format: .binary, options: 0)
+        let set = value.withUnsafeBytes { setxattr(folder.path, TimeMachine.exclusionAttribute, $0.baseAddress, $0.count, 0, 0) }
+        #expect(set == 0)
+        #expect(TimeMachine.hasExclusionAttribute(atPath: folder.path))
+        #expect(!TimeMachine.hasExclusionAttribute(atPath: folder.path + "-missing"))
+    }
 }

@@ -56,9 +56,11 @@ func takeSnapshotSequence() -> UInt64 {
     snapshotLedger.withLock { $0.take() }
 }
 
-/// Whether the picture on disk for `displayID` already shows `identity`.
-func snapshotIsOnDisk(_ identity: String, for displayID: UInt32) -> Bool {
-    snapshotLedger.withLock { $0.isOnDisk(identity, display: displayID) }
+/// Whether the picture on disk for `displayID` already shows `identity`,
+/// for the save numbered `sequence`: when it does, that save is the
+/// display's latest and no older save's picture is written after it.
+func snapshotIsOnDisk(_ identity: String, for displayID: UInt32, sequence: UInt64) -> Bool {
+    snapshotLedger.withLock { $0.skipsSave(of: identity, numbered: sequence, display: displayID) }
 }
 
 /// Write a playback position to the progress sidecar.

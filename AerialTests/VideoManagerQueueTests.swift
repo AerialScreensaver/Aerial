@@ -47,6 +47,19 @@ struct VideoManagerQueueTests {
         #expect(queue.operationCount == 2)
     }
 
+    @Test("a fill the user then asks for by hand is no longer automatic")
+    func manualRequestTakesOverAFill() {
+        let manager = VideoManager(queue: suspendedQueue())
+        let fill = manager.queueDownload(video("a"), automatic: true)
+        #expect(manager.wasQueuedAutomatically(id: "a"))
+        #expect(manager.queueDownload(video("a"), automatic: true) === fill)
+        #expect(manager.wasQueuedAutomatically(id: "a"))
+
+        #expect(manager.queueDownload(video("a")) === fill)
+        #expect(!manager.wasQueuedAutomatically(id: "a"))
+        #expect(!manager.wasQueuedAutomatically(id: "never-queued"))
+    }
+
     @Test("a format change cancels everything queued, and the queue drains the cancelled operations")
     func formatChangeCancels() async throws {
         let queue = suspendedQueue()

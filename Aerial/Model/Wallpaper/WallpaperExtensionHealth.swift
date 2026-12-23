@@ -64,6 +64,18 @@ enum WallpaperExtensionHealth {
         isInside(path: path, bundlePath: Bundle.main.bundleURL.path)
     }
 
+    /// Where an installed copy lives. Only such a copy is registered again
+    /// when Launch Services has lost its plug-in (`ownRegistrationStep`).
+    static var installedRoots: [String] { ["/Applications", NSHomeDirectory() + "/Applications"] }
+    static func isInstalled(path: String, roots: [String]) -> Bool {
+        roots.contains { isInside(path: path, bundlePath: $0) }
+    }
+    /// The same place, whichever way it is written: Launch Services
+    /// records the resolved path.
+    static func samePath(_ a: String, _ b: String) -> Bool {
+        URL(fileURLWithPath: a).resolvingSymlinksInPath().path == URL(fileURLWithPath: b).resolvingSymlinksInPath().path
+    }
+
     static func isInside(path: String, bundlePath: String) -> Bool {
         let resolvedPath = URL(fileURLWithPath: path).resolvingSymlinksInPath().path
         let resolvedBundle = URL(fileURLWithPath: bundlePath).resolvingSymlinksInPath().path
@@ -605,6 +617,24 @@ extension WallpaperExtensionHealth {
         recentRestarts(missingExtensionRestartTimes, now: ProcessInfo.processInfo.systemUptime)
     }
     private static var missingExtensionCheckRunning = false
+
+    /// Which run of looks and restarts is the one in force. A look waits
+    /// with the restart count it was given, and a restart's callback
+    /// schedules the next look: when the plug-in is registered again
+    /// meanwhile (`ownPlugInRegisteredAgain`), those belong to a state that
+    /// is gone. Left to run, a look due just after the repair's restart
+    /// restarted the agent again under the extension it was starting, or
+    /// gave up on a count the repair had just cleared. `supersede` ends the
+    /// run; a look or callback of an earlier one does nothing.
+    struct CheckSequence: Equatable {
+        private(set) var current = 0
+        mutating func supersede() { current += 1 }
+        func isCurrent(_ sequence: Int) -> Bool { sequence == current }
+    }
+    private static var missingExtensionSequence = CheckSequence()
+    /// A restart is owed to a plug-in registered again while the screen
+    /// saver was showing or the screen was locked.
+    private static var plugInRestartOwed = false
     /// The build a missing-extension restart in this launch went through
     /// for. The startup check does not restart again for it.
     fileprivate(set) static var missingExtensionRestartedFor: String?
@@ -676,6 +706,9 @@ extension WallpaperExtensionHealth {
     /// woke: a look that was waiting for the session is made now.
     @MainActor
     static func sessionMayBeFree() {
+        // It looks at the session itself, and stays owed if this was not
+        // the end of it.
+        if plugInRestartOwed { ownPlugInRegisteredAgain() }
         guard let pending = sessionLookPending else { return }
         sessionLookPending = nil
         checkForMissingExtension(after: missingExtensionGrace(loginLaunch: false), when: pending.when,
@@ -686,6 +719,7 @@ extension WallpaperExtensionHealth {
     private static func checkForMissingExtension(after delay: TimeInterval, when: String, bundleMayBeChanging: Bool) {
         guard !isTestHost, !missingExtensionCheckRunning else { return }
         missingExtensionCheckRunning = true
+        let sequence = missingExtensionSequence.current
         let restarts = missingExtensionRestartsThisHour
         let unsettledLooks = missingExtensionUnsettled, busyLooks = missingExtensionBusyLooks
         DispatchQueue.global(qos: .utility).asyncAfter(deadline: .now() + delay) {
@@ -696,6 +730,9 @@ extension WallpaperExtensionHealth {
                 recorded: recorded, restarts: restarts, unsettledLooks: unsettledLooks, busyLooks: busyLooks,
                 bundleMayBeChanging: bundleMayBeChanging, reads: .live)
             DispatchQueue.main.async {
+                // Before anything shared is touched: the running flag may
+                // be a newer look's.
+                guard missingExtensionSequence.isCurrent(sequence) else { return }
                 missingExtensionCheckRunning = false
                 // Decided here, with the records as they are now.
                 look.restartedForBuild = restartedForBuild(recorded: Preferences.agentRestartedForIdentity, bundled: bundled)
@@ -760,8 +797,12 @@ extension WallpaperExtensionHealth {
                     missingExtensionCheckRunning = true
                     restartAgent(reason: look.wallpaper ? "no extension running" : "update with the screen saver selected") { succeeded in
                         MainActor.assumeIsolated {
-                            missingExtensionCheckRunning = false
+                            // What the restart itself did is recorded
+                            // whichever run it was for; the follow-up look
+                            // is this run's, none when the run has ended.
                             if succeeded { missingExtensionRestartedFor = bundled.description }
+                            guard missingExtensionSequence.isCurrent(sequence) else { return }
+                            missingExtensionCheckRunning = false
                             // As the screen saver nothing will appear until
                             // one starts, so the restart is taken at its
                             // word. As the wallpaper the extension must now
@@ -779,6 +820,46 @@ extension WallpaperExtensionHealth {
                         }
                     }
                 }
+            }
+        }
+    }
+
+    /// Launch Services has this app's plug-in again
+    /// (`cleanUpStaleRegistrations`). Every restart made before this was
+    /// for nothing (the agent had no plug-in to start), and they may have
+    /// used up the hour's three: the count starts again, the agent is
+    /// restarted once now, since whether it notices a new registration by
+    /// itself is not established, and the usual look follows. Not while
+    /// the screen saver shows or the screen is locked, where a restart ends
+    /// what is showing: it is owed and made when that ends
+    /// (`sessionMayBeFree`).
+    @MainActor
+    static func ownPlugInRegisteredAgain() {
+        missingExtensionRestartTimes = []
+        // The looks and restarts under way were for an app with no
+        // plug-in: ended, with their count, before they can restart the
+        // agent again or give up.
+        missingExtensionSequence.supersede()
+        missingExtensionCheckRunning = false
+        guard !systemSessionBusyNow else {
+            // The usual way in from the screen saver's fall-back check,
+            // which runs while macOS shows its own.
+            plugInRestartOwed = true
+            debugLog("🔁 [ExtensionVersion] plug-in registered again; the screen saver is showing or the screen is locked — the restart waits for that to end")
+            return
+        }
+        plugInRestartOwed = false
+        // Held as the usual restart holds it, so that no other look starts
+        // while killall runs.
+        missingExtensionCheckRunning = true
+        let sequence = missingExtensionSequence.current
+        restartAgent(reason: "wallpaper plug-in registered again") { _ in
+            MainActor.assumeIsolated {
+                guard missingExtensionSequence.isCurrent(sequence) else { return }
+                missingExtensionCheckRunning = false
+                checkForMissingExtension(after: missingExtensionFollowUp,
+                                         when: "\(Int(missingExtensionFollowUp)) s after the plug-in was registered again",
+                                         bundleMayBeChanging: false)
             }
         }
     }

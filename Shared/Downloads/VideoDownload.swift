@@ -42,8 +42,17 @@ final class VideoDownload: NSObject, URLSessionDownloadDelegate {
     /// pass queues the right rendition.
     static let renditionChangedErrorMessage = "Rendition changed in flight — discarded"
 
+    /// Error message used when the cache cannot admit a download.
+    /// `DownloadCoordinator` does not retry it. Critical picks pass over
+    /// the video for the same backoff as any transient failure.
+    static let cacheLimitErrorMessage = "Cache limit — download discarded"
+
     weak var delegate: VideoDownloadDelegate?
     let video: AerialVideo
+    /// Queued by the coordinator to fill the cache (coverage, variety),
+    /// not asked for by the user and not needed to have something to
+    /// play. With Replace = Never such a download never evicts a video.
+    var isAutomatic: Bool
     /// The URL we actually asked for. `video.url` follows the *current*
     /// format, so comparing the two on completion tells us whether the
     /// rendition changed underneath the transfer.
@@ -55,9 +64,10 @@ final class VideoDownload: NSObject, URLSessionDownloadDelegate {
         URLSession(configuration: .default, delegate: self, delegateQueue: .main)
     }()
 
-    init(video: AerialVideo, delegate: VideoDownloadDelegate) {
+    init(video: AerialVideo, delegate: VideoDownloadDelegate, isAutomatic: Bool = false) {
         self.video = video
         self.delegate = delegate
+        self.isAutomatic = isAutomatic
     }
 
     func startDownload() {
@@ -161,6 +171,15 @@ final class VideoDownload: NSObject, URLSessionDownloadDelegate {
             return
         }
 
+        if video.source.isCachable, PrefsCache.enableManagement, !PrefsCache.unlimitedCache,
+           !canAdmitDownload(at: location, destination: destinationURL) {
+            try? FileManager.default.removeItem(at: location)
+            VideoDownloadResume.clear(videoId: video.id)
+            delegate?.videoDownload(self, finished: false, errorMessage: VideoDownload.cacheLimitErrorMessage)
+            session.invalidateAndCancel()
+            return
+        }
+
         do {
             // Remove any existing file at the destination
             let fm = FileManager.default
@@ -254,6 +273,19 @@ final class VideoDownload: NSObject, URLSessionDownloadDelegate {
             delegate?.videoDownload(self, finished: false, errorMessage: error.localizedDescription)
         }
         session.invalidateAndCancel()
+    }
+
+    private func canAdmitDownload(at location: URL, destination: URL) -> Bool {
+        let size = try? location.resourceValues(forKeys: [.totalFileAllocatedSizeKey, .fileSizeKey])
+        guard let bytes = size?.totalFileAllocatedSize ?? size?.fileSize else {
+            errorLog("Cache admission: could not measure download of \(video.id) — discarded")
+            return false
+        }
+        // Replace = Never promises that filling the cache deletes nothing.
+        let allowEviction = !(isAutomatic && PrefsCache.cachePeriodicity == .never)
+        return Cache.makeRoom(forIncomingBytes: bytes, incomingVideoId: video.id,
+                              protecting: Cache.nowPlayingProvider(), destination: destination,
+                              allowEviction: allowEviction)
     }
 
     /// Reads up to a few KB off the temp file URLSession leaves behind

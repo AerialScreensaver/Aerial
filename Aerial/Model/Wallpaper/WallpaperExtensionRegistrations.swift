@@ -11,9 +11,15 @@
 //  extension record", -10814) and macOS shows its own screen saver in ours
 //  (the copy `xcodebuild archive` registers, then deletes, is one such).
 //  Nothing public lists those copies, so `lsregister -dump` is read. It
-//  takes about 4 s, so only when something has gone wrong, once a launch.
-//  (From the Magic Window Air fork, 2026-11-28; only copies whose files
-//  are GONE are unregistered — a copy that still exists is never touched.)
+//  takes about 4 s, so only when something has gone wrong, at most every
+//  ten minutes. (From the Magic Window Air fork, 2026-11-28; only copies
+//  whose files are GONE are unregistered — a copy that still exists is
+//  never touched.)
+//
+//  The same read finds the opposite fault: Launch Services has the app and
+//  no plug-in for it (seen by the fork with a bundle unpacked in place
+//  over an older version, 2026-12-14). No WallpaperAgent restart can start
+//  an extension nothing knows of, so the app is registered again.
 //
 
 import AppKit
@@ -33,6 +39,11 @@ extension WallpaperExtensionHealth {
     struct RegisteredCopies: Equatable {
         var stale: [String] = []
         var others: [String] = []
+        /// This app's own copy is registered with the extension: its
+        /// record names the plug-in, or the extension inside it has a
+        /// record. False with a readable dump means Launch Services has
+        /// no plug-in for this app.
+        var ownRegistered = false
     }
 
     /// The copies in an `lsregister -dump`: records are separated by lines
@@ -50,7 +61,10 @@ extension WallpaperExtensionHealth {
         func finishRecord() {
             defer { path = nil; matches = false }
             guard matches, let path else { return }
-            if path == ownBundlePath || isInside(path: path, bundlePath: ownBundlePath) { return }
+            if samePath(path, ownBundlePath) || isInside(path: path, bundlePath: ownBundlePath) {
+                copies.ownRegistered = true
+                return
+            }
             if !exists(path) {
                 if !copies.stale.contains(path) { copies.stale.append(path) }
             } else if !copies.others.contains(path) {
@@ -113,23 +127,92 @@ extension WallpaperExtensionHealth {
         return (task.terminationStatus, String(data: data, encoding: .utf8) ?? "")
     }
 
-    private static var registrationCleanupRan = false
+    /// When the registrations were last read (system uptime); nil before
+    /// the first read and after one that settled nothing.
+    private static var registrationCleanupAt: TimeInterval?
+    /// The read takes about 4 s, so not at every look. It was once a
+    /// launch, and the app runs for weeks: a plug-in lost later in the
+    /// launch was never looked for.
+    static let registrationCleanupInterval: TimeInterval = 600
+    static func registrationCleanupDue(last: TimeInterval?, now: TimeInterval) -> Bool {
+        guard let last else { return true }
+        return now - last >= registrationCleanupInterval
+    }
     /// What the clean-up found, for the diagnostics bundle.
     private(set) static var lastRegistrationNote = "not run this launch"
 
-    /// Unregisters copies whose files are gone and logs the others.
-    /// WallpaperAgent notices the change by itself (its extension list
-    /// refreshes); no restart is needed. Once per launch.
+    /// What to do about this app's own registration, after a read of the
+    /// registrations.
+    enum OwnRegistrationStep: Equatable {
+        /// Launch Services has the plug-in.
+        case none
+        /// The dump held no record at all: nothing can be told from it.
+        case unreadable
+        /// Not a copy under an Applications folder (a build folder, the
+        /// Trash, a quarantined download running translocated). Registered
+        /// by force it would be one more competing copy of the plug-in.
+        case notInstalled
+        /// The bundle is being written. Half a bundle registered is the
+        /// likely cause of the missing plug-in in the first place: read
+        /// again at a later look.
+        case notWhole
+        case register
+    }
+
+    /// `bundleWhole` is asked last and only when everything else says
+    /// register: it validates the signature.
+    static func ownRegistrationStep(_ copies: RegisteredCopies, dumpEmpty: Bool, installed: Bool,
+                                    bundleWhole: () -> Bool) -> OwnRegistrationStep {
+        if copies.ownRegistered { return .none }
+        if dumpEmpty { return .unreadable }
+        guard installed else { return .notInstalled }
+        return bundleWhole() ? .register : .notWhole
+    }
+
+    /// Whether `pluginkit` lists `extensionID` from inside `bundlePath`.
+    private static func plugInListed(_ extensionID: String, under bundlePath: String) -> Bool {
+        let task = Process()
+        task.executableURL = URL(fileURLWithPath: "/usr/bin/pluginkit")
+        task.arguments = ["-m", "-A", "-D", "-v", "-i", extensionID]
+        let pipe = Pipe()
+        task.standardOutput = pipe
+        task.standardError = FileHandle.nullDevice
+        do { try task.run() } catch { return false }
+        let data = pipe.fileHandleForReading.readDataToEndOfFile()
+        task.waitUntilExit()
+        return plugInListing(String(decoding: data, as: UTF8.self), names: bundlePath)
+    }
+
+    /// A `pluginkit -m -v` listing names the plug-in's path at the end of
+    /// its line (identifier, UUID, date, path; measured on macOS 27).
+    static func plugInListing(_ listing: String, names bundlePath: String) -> Bool {
+        listing.split(separator: "\n").contains { line in
+            guard let slash = line.firstIndex(of: "/") else { return false }
+            return isInside(path: String(line[slash...]).trimmingCharacters(in: .whitespaces), bundlePath: bundlePath)
+        }
+    }
+
+    /// Unregisters copies whose files are gone, logs the others, and
+    /// registers this copy again when Launch Services does not have its
+    /// plug-in (`ownRegistrationStep`). WallpaperAgent notices a copy
+    /// unregistered by itself (its extension list refreshes); after a
+    /// registration it is restarted once (`ownPlugInRegisteredAgain`). At
+    /// most every `registrationCleanupInterval`.
     @MainActor
     static func cleanUpStaleRegistrations(why: String) {
-        guard !isTestHost, !registrationCleanupRan else { return }
-        registrationCleanupRan = true
+        guard !isTestHost,
+              registrationCleanupDue(last: registrationCleanupAt, now: ProcessInfo.processInfo.systemUptime) else { return }
+        registrationCleanupAt = ProcessInfo.processInfo.systemUptime
         let extensionID = Bundle(url: extensionBundleURL)?.bundleIdentifier ?? WallpaperControl.aerial4BundleID
         let ownBundlePath = Bundle.main.bundleURL.path
+        let installed = isInstalled(path: ownBundlePath, roots: installedRoots)
+        // A read that settled nothing does not use up the interval.
+        let readAgainSoon = { DispatchQueue.main.async { registrationCleanupAt = nil } }
         DispatchQueue.global(qos: .utility).async {
             guard let dump = runLSRegister(["-dump"]), dump.exit == 0 else {
                 warnLog("🔁 [ExtensionVersion] could not read the Launch Services registrations (\(why))")
                 DispatchQueue.main.async { lastRegistrationNote = "could not read the registrations" }
+                readAgainSoon()
                 return
             }
             let copies = registeredCopies(inDump: dump.output, extensionID: extensionID, ownBundlePath: ownBundlePath,
@@ -146,10 +229,36 @@ extension WallpaperExtensionHealth {
             if !copies.others.isEmpty {
                 warnLog("🔁 [ExtensionVersion] other registered copies of the extension, which WallpaperAgent may use instead of this one: \(copies.others.joined(separator: ", "))")
             }
-            if copies.stale.isEmpty, copies.others.isEmpty {
-                debugLog("🔁 [ExtensionVersion] Launch Services knows only this copy of the extension (\(why))")
+            var own = "registered"
+            switch ownRegistrationStep(copies, dumpEmpty: !dump.output.contains("path:"), installed: installed, bundleWhole: bundleIsWhole) {
+            case .none:
+                if copies.stale.isEmpty, copies.others.isEmpty {
+                    debugLog("🔁 [ExtensionVersion] Launch Services knows only this copy of the extension (\(why))")
+                }
+            case .unreadable:
+                own = "the registrations read as empty"
+                warnLog("🔁 [ExtensionVersion] the Launch Services registrations read as empty — nothing registered (\(why))")
+                readAgainSoon()
+            case .notInstalled:
+                own = "no plug-in registered, left that way (not under an Applications folder)"
+                debugLog("🔁 [ExtensionVersion] Launch Services does not have this copy's wallpaper plug-in; it is not under an Applications folder, so it is left that way: \(ownBundlePath) (\(why))")
+            case .notWhole:
+                own = "no plug-in registered, bundle still being written"
+                warnLog("🔁 [ExtensionVersion] Launch Services does not have this app's wallpaper plug-in, and the app's bundle is still being written — not registered yet (\(why))")
+                readAgainSoon()
+            case .register:
+                // -f: registered again although the bundle's date has not
+                // changed, which is why opening the app did not do it.
+                // -R: the extension inside it too.
+                let ran = runLSRegister(["-f", "-R", ownBundlePath]).map { $0.exit == 0 } ?? false
+                // lsregister's exit says only that it ran: pluginkit says
+                // whether it worked.
+                let listed = ran && plugInListed(extensionID, under: ownBundlePath)
+                own = listed ? "plug-in was missing, registered again" : ran ? "plug-in was missing, registered again but still not listed" : "plug-in was missing, could not register"
+                warnLog("🔁 [ExtensionVersion] Launch Services did not have this app's wallpaper plug-in — \(listed ? "registered the app again, and the plug-in is listed" : ran ? "registered the app again, but the plug-in is still not listed" : "could not register the app again"): \(ownBundlePath) (\(why))")
+                if listed { DispatchQueue.main.async { ownPlugInRegisteredAgain() } } else { readAgainSoon() }
             }
-            let note = "\(removed) of \(copies.stale.count) gone-file copies unregistered; other copies: \(copies.others.isEmpty ? "none" : copies.others.joined(separator: ", "))"
+            let note = "\(removed) of \(copies.stale.count) gone-file copies unregistered; other copies: \(copies.others.isEmpty ? "none" : copies.others.joined(separator: ", ")); this app: \(own)"
             DispatchQueue.main.async { lastRegistrationNote = note }
         }
     }

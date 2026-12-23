@@ -64,4 +64,15 @@ struct SliceClockRuleTests {
         #expect(!SliceClockRule.keepsRepeating(byClock: false, repeatOne: true))
         #expect(!SliceClockRule.keepsRepeating(byClock: true, repeatOne: false))
     }
+
+    /// A boundary between the first pick and the first 30 s look: seeded at
+    /// the pick, the look sees a change; adopted at the look, it saw none.
+    @Test("The slice is remembered at the first pick, so a boundary before the first look is acted on")
+    func seededAtTheFirstPick() {
+        let seeded = SliceClockRule.seeded(lastSeen: nil, current: "day")
+        #expect(seeded == "day")
+        #expect(SliceClockRule.decide(lastSeen: seeded, current: "sunset", asleep: false) == .reevaluate)
+        #expect(SliceClockRule.decide(lastSeen: seeded, current: "day", asleep: false) == .none)
+        #expect(SliceClockRule.seeded(lastSeen: "night", current: "day") == "night", "a slice already remembered is kept")
+    }
 }

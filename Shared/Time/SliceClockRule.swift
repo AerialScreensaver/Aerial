@@ -23,8 +23,8 @@ enum SliceClockRule {
     enum Action: Equatable, Sendable {
         /// Nothing to do, and nothing to remember.
         case none
-        /// First look: remember the slice. Whatever is playing was
-        /// popped under it.
+        /// First look with nothing remembered (no video picked yet in
+        /// this process, `seeded`): remember the slice.
         case adopt
         /// The slice changed since the last look: remember it and
         /// re-evaluate what every renderer shows.
@@ -42,6 +42,13 @@ enum SliceClockRule {
         if asleep { return .none }
         guard let lastSeen else { return .adopt }
         return lastSeen == current ? .none : .reevaluate
+    }
+
+    /// The slice to remember when a process picks its first video: the one
+    /// the pick is made under, unless a look or a pass has remembered one.
+    /// Remembered during the sleep span too: the pick was made under it.
+    static func seeded(lastSeen: String?, current: String) -> String {
+        lastSeen ?? current
     }
 
     /// Whether a video that no longer fits the slice is kept because it is

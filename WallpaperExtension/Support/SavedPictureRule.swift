@@ -87,6 +87,18 @@ enum SavedPictureRule {
             onDisk[display] == identity
         }
 
+        /// Whether the save numbered `sequence` can skip its picture: the
+        /// frame it read is the one on disk. The skip then counts as that
+        /// save's write, in one step under the caller's lock: an older
+        /// save still encoding another frame must not be written after it.
+        /// Not counted, frame B's encode (started first, finished last)
+        /// replaced frame A on disk after the last save had found A there.
+        mutating func skipsSave(of identity: String, numbered sequence: UInt64, display: UInt32) -> Bool {
+            guard onDisk[display] == identity else { return false }
+            order.wrote(sequence, display: display)
+            return true
+        }
+
         func mayWrite(_ sequence: UInt64, display: UInt32) -> Bool {
             order.isCurrent(sequence, display: display)
         }

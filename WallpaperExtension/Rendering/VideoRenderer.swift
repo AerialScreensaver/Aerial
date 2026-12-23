@@ -1243,14 +1243,16 @@ final class VideoRenderer: @unchecked Sendable {
     /// pump (2026-10-22 engine-switch crashes; 2026-11-12 bundle: 22
     /// EXC_BAD_ACCESS in FigSemaphoreWaitRelative right after an off-queue
     /// cancel).
+    ///
+    /// The three timers are the queue's own (they fire there and are set
+    /// there) and are cancelled in the queued body: cancelled from here,
+    /// Thread Sanitizer caught the ramp timer against a window leaving
+    /// (Magic Window Air, 2026-12-11). A wedged queue fires none of them
+    /// meanwhile.
     func stop() {
         // Already replaced and abandoned: its teardown is queued behind
         // the blocked read — nothing to wait for.
         guard !isAbandoned else { return }
-        cancelDeepPauseTimer()
-        // Timer only from here, outside the queue; the landing is ended in the queued body.
-        cancelRamp(endingLanding: false)
-        cancelWatchdogRecreateTimer()
         let finished: Void? = BoundedSync.run(on: queue, timeout: .seconds(5)) { [self] in
             teardownOnQueue()
         }
@@ -1276,9 +1278,6 @@ final class VideoRenderer: @unchecked Sendable {
         debugLog("🐕 [Renderer] abandoned (\(reason), asset=\(name)) — teardown queued behind the blocked read")
         let since = ProcessInfo.processInfo.systemUptime
         queue.async { [self] in
-            cancelDeepPauseTimer()
-            cancelRamp()
-            cancelWatchdogRecreateTimer()
             teardownOnQueue()
             debugLog("🐕 [Renderer] abandoned renderer's read returned after \(String(format: "%.1f", ProcessInfo.processInfo.systemUptime - since))s — torn down on its queue (asset=\(name))")
         }
@@ -1289,7 +1288,10 @@ final class VideoRenderer: @unchecked Sendable {
     private func teardownOnQueue() {
         isRunning = false
         firstFramesHold = nil
-        endCrossfadeLanding()
+        cancelDeepPauseTimer()
+        // Also ends the landing.
+        cancelRamp()
+        cancelWatchdogRecreateTimer()
         endCruise("stopped")
         // Also what a pause had kept on record.
         noteSmoothingInUse(nil)
@@ -2254,7 +2256,7 @@ final class VideoRenderer: @unchecked Sendable {
         }
     }
 
-    private func cancelRamp(endingLanding: Bool = true) {
+    private func cancelRamp() {
         rampTimer?.cancel()
         rampTimer = nil
         activeRampKind = nil
@@ -2264,7 +2266,7 @@ final class VideoRenderer: @unchecked Sendable {
             cutDipCrossedAt = nil
             cutDipDecidedFor = nil
         }
-        if endingLanding { endCrossfadeLanding() }
+        endCrossfadeLanding()
     }
 
     // MARK: - Cross-fade landing

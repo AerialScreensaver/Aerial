@@ -21,7 +21,46 @@ struct TimeMachine {
         return Cache.path
     }
 
+    /// The attribute `tmutil addexclusion` puts on a folder (the "sticky"
+    /// exclusion, which moves with it). Its value is a property list
+    /// holding `com.apple.backupd`.
+    static let exclusionAttribute = "com.apple.metadata:com_apple_backup_excludeItem"
+
+    /// Whether the cache carries the exclusion this app sets, for the
+    /// Settings switch.
+    ///
+    /// Read from the folder's own attribute, not by asking `tmutil
+    /// isexcluded`: to answer, Time Machine looks at every mounted disk,
+    /// and with a network volume mounted macOS then asks "Aerial would
+    /// like to access files on a network volume" each time Settings ›
+    /// Cache opens (seen by Magic Window Air, 2026-12-20).
+    ///
+    /// So only the exclusion `exclude()` sets is seen. One made by path
+    /// (`tmutil addexclusion -p`, or the list in System Settings › Time
+    /// Machine) reads as not excluded, and so does a cache on a disk Time
+    /// Machine leaves out as a whole: the switch reads off there although
+    /// nothing is backed up. Accepted.
     static func isExcluded() -> Bool {
+        let path = targetPath
+        let excluded = hasExclusionAttribute(atPath: path)
+        debugLog("Time Machine exclusion attribute on \(path): \(excluded ? "set" : "not set")")
+        return excluded
+    }
+
+    /// True when `path` has the exclusion attribute with Time Machine's
+    /// value. Touches nothing but that one file or folder.
+    static func hasExclusionAttribute(atPath path: String) -> Bool {
+        var value = [UInt8](repeating: 0, count: 256)
+        let length = getxattr(path, exclusionAttribute, &value, value.count, 0, 0)
+        guard length > 0 else { return false }
+        return Data(value[..<length]).range(of: Data("com.apple.backupd".utf8)) != nil
+    }
+
+    /// Time Machine's own answer, which also counts a disk it leaves out
+    /// as a whole. Only for the legacy cache moves, which carry the
+    /// exclusion over to the new cache and run once at the user's request:
+    /// it may bring up the network-volume prompt (see `isExcluded`).
+    static func isExcludedByTimeMachine() -> Bool {
         let process: Process = Process()
 
         debugLog("Checking if our path \(targetPath) is excluded in Time Machine")

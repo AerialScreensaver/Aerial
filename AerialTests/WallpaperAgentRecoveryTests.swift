@@ -381,6 +381,70 @@ struct RegisteredCopiesTests {
         #expect(copies.stale.contains("/Users/x/Downloads/Aerial.app"))
     }
 
+    @Test("our own copy is known as registered by the app's record or the extension's")
+    func ownRegistered() {
+        let copies = Health.registeredCopies(inDump: dump, extensionID: extensionID, ownBundlePath: own, exists: { _ in true })
+        #expect(copies.ownRegistered)
+        // The app at its new version and no plug-in: the state the repair is for.
+        let noPlugIn = "\(dashes)\npath: /Applications/Aerial.app (0x1b00)\nidentifier: com.glouel.Aerial-App\n\(dashes)\n"
+        #expect(!Health.registeredCopies(inDump: noPlugIn, extensionID: extensionID, ownBundlePath: own, exists: { _ in true }).ownRegistered)
+        // Another copy's plug-in is not ours.
+        #expect(!Health.registeredCopies(inDump: dump, extensionID: extensionID, ownBundlePath: "/Applications/Other/Aerial.app",
+                                         exists: { _ in true }).ownRegistered)
+    }
+
+    @Test("the app is registered again only when installed, whole, and missing from a readable dump")
+    func ownRegistrationStep() {
+        var registered = Health.RegisteredCopies()
+        registered.ownRegistered = true
+        let missing = Health.RegisteredCopies()
+        var asked = 0
+        let whole: () -> Bool = { asked += 1; return true }
+        #expect(Health.ownRegistrationStep(registered, dumpEmpty: false, installed: true, bundleWhole: whole) == .none)
+        #expect(Health.ownRegistrationStep(missing, dumpEmpty: true, installed: true, bundleWhole: whole) == .unreadable)
+        #expect(Health.ownRegistrationStep(missing, dumpEmpty: false, installed: false, bundleWhole: whole) == .notInstalled)
+        #expect(asked == 0, "the signature is validated only when everything else says register")
+        #expect(Health.ownRegistrationStep(missing, dumpEmpty: false, installed: true, bundleWhole: whole) == .register)
+        #expect(Health.ownRegistrationStep(missing, dumpEmpty: false, installed: true, bundleWhole: { false }) == .notWhole)
+        #expect(asked == 1)
+    }
+
+    @Test("installed means under an Applications folder")
+    func installed() {
+        let roots = ["/Applications", "/Users/x/Applications"]
+        #expect(Health.isInstalled(path: "/Applications/Aerial.app", roots: roots))
+        #expect(Health.isInstalled(path: "/Users/x/Applications/Aerial.app", roots: roots))
+        #expect(!Health.isInstalled(path: "/Users/x/Library/Developer/Xcode/DerivedData/A/Build/Products/Debug/Aerial.app", roots: roots))
+        #expect(!Health.isInstalled(path: "/Users/x/.Trash/Aerial.app", roots: roots))
+    }
+
+    /// Lines in the shape `pluginkit -m -A -D -v -i <id>` prints them (macOS 27).
+    @Test("pluginkit's listing names the plug-in inside this app, not another copy's")
+    func plugInListing() {
+        let elsewhere = "     com.glouel.Aerial-App.Aerial4WallpaperExtension(4.2.0)\tDFE25D57-2991-499D-8AC4-87DB0DDDDC1D\t2026-12-07 18:48:57 +0000\t/Users/x/Library/Developer/Xcode/DerivedData/A/Build/Products/Debug/Aerial.app/Contents/Extensions/Aerial4WallpaperExtension.appex\n"
+        let ours = "     com.glouel.Aerial-App.Aerial4WallpaperExtension(4.2.0)\t03806F9C-4523-410A-9EBC-02DB9F16FAA3\t2026-12-08 18:14:11 +0000\t/Applications/Aerial.app/Contents/Extensions/Aerial4WallpaperExtension.appex\n (2 plug-ins)\n"
+        #expect(Health.plugInListing(elsewhere + ours, names: own))
+        #expect(!Health.plugInListing(elsewhere + " (1 plug-in)\n", names: own))
+        #expect(!Health.plugInListing(" (no matches)\n", names: own))
+    }
+
+    @Test("the registrations are read again after ten minutes, or at once after a read that settled nothing")
+    func cleanupDue() {
+        #expect(Health.registrationCleanupDue(last: nil, now: 5))
+        #expect(!Health.registrationCleanupDue(last: 100, now: 100 + Health.registrationCleanupInterval - 1))
+        #expect(Health.registrationCleanupDue(last: 100, now: 100 + Health.registrationCleanupInterval))
+    }
+
+    @Test("a look of a run that has ended is not the current one")
+    func checkSequence() {
+        var sequence = Health.CheckSequence()
+        let look = sequence.current
+        #expect(sequence.isCurrent(look))
+        sequence.supersede()
+        #expect(!sequence.isCurrent(look))
+        #expect(sequence.isCurrent(sequence.current))
+    }
+
     @Test("an unrelated app and an empty dump give nothing")
     func nothing() {
         #expect(Health.registeredCopies(inDump: "", extensionID: extensionID, ownBundlePath: own, exists: { _ in true })

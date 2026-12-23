@@ -127,7 +127,7 @@ enum LegacyExternalCacheMigration {
         // should be too. Read BEFORE adopt (the helper targets the current
         // cache location), applied after — tmutil takes seconds, never on
         // main.
-        let wasExcluded = await Task.detached(priority: .utility) { TimeMachine.isExcluded() }.value
+        let wasExcluded = await Task.detached(priority: .utility) { TimeMachine.isExcludedByTimeMachine() }.value
         let bundle = try await Task.detached(priority: .userInitiated) { try image.create(inFolder: folder) }.value
 
         debugLog("💽 legacy external cache: image ready at \(bundle), attaching")
@@ -193,7 +193,7 @@ enum LegacyExternalCacheMigration {
         // is an xattr on the folder, so the renamed files lose it — carry
         // it over to the default cache. Read BEFORE the prefs flip (the
         // helper targets the current cache location), applied after.
-        let wasExcluded = await Task.detached(priority: .utility) { TimeMachine.isExcluded() }.value
+        let wasExcluded = await Task.detached(priority: .utility) { TimeMachine.isExcludedByTimeMachine() }.value
         await MainActor.run { applyDefaultLocationPrefs() }
 
         let cacheDir = Cache.defaultCachePath

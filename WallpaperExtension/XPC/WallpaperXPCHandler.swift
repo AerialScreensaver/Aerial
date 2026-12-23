@@ -558,7 +558,7 @@ func persistCurrentFrameToDisk(reason: String, wid: String) -> String? {
     // daily disk-write budget in the 2026-08-29 bundle). Only the frame
     // read above has an identity.
     let shown = frame != nil ? identity : nil
-    if let shown, snapshotIsOnDisk(shown, for: did) {
+    if let shown, snapshotIsOnDisk(shown, for: did, sequence: sequence) {
         // The pair on disk is already this frame; its position may still
         // be older than the picture (a timed flush in between), so write it.
         if let position {
@@ -1058,10 +1058,11 @@ func attachWallpaper(
         // with the correct video.
         if let did = state.displayID {
             let renderer = existing.renderer
-            let hadDiskPrime = wallpaper.rootLayer.contents != nil
+            let primed = primeContents(of: wallpaper.rootLayer)
+            let hadDiskPrime = primed != nil
             // A surface is a live frame (the desktop window's, or this
             // renderer's own); a saved picture from disk is an image.
-            let primedWithLiveFrame = wallpaper.rootLayer.contents.map {
+            let primedWithLiveFrame = primed.map {
                 CFGetTypeID($0 as CFTypeRef) == IOSurfaceGetTypeID()
             } ?? false
             nonisolated(unsafe) let unsafeRoot = wallpaper.rootLayer
@@ -1140,6 +1141,8 @@ func attachWallpaper(
         // renderer was continuing (a reload mark, a waiting jump or cut) is
         // over. Not every way a renderer goes reports a teardown.
         ExtensionVideoLoader.shared.rendererWillBeCreated(screenUUID: playlistScreenUUID)
+        // The pick below is made under the time slice in force now.
+        seedSliceClock()
         guard let selection = selectPlayback(screenUUID: playlistScreenUUID) else {
             // Nothing playable (playlist unresolvable AND no .mov in the
             // cache). Show the rainbow + label instead of parking the
@@ -1398,8 +1401,22 @@ func applySliceRuleChange(reason: String, byClock: Bool = false) {
     }
 }
 
-/// The slice the last re-evaluation (or the first clock check) saw. See
-/// `SliceClockRule`.
+/// The process's first video is about to be picked: remember the slice it
+/// is picked under, if none is remembered yet. Left to the first look,
+/// 30 s later, a boundary passed in between was adopted with the earlier
+/// period's video on screen, and a paused desktop kept it through the
+/// whole new period (Magic Window Air's review, 2026-12-11). A video
+/// resumed from an earlier period is not cut by this: the look still acts
+/// only on a change since the pick.
+func seedSliceClock() {
+    guard lastSeenSlice.withLock({ $0 == nil }) else { return }
+    let (restricted, slice) = TimeManagement.sharedInstance.shouldRestrictPlaybackToDayNightVideo(quiet: true)
+    let current = restricted ? slice : "none"
+    lastSeenSlice.withLock { $0 = SliceClockRule.seeded(lastSeen: $0, current: current) }
+}
+
+/// The slice the last re-evaluation, the first pick (`seedSliceClock`) or
+/// the first clock check saw. See `SliceClockRule`.
 private let lastSeenSlice = OSAllocatedUnfairLock<String?>(initialState: nil)
 
 /// The clock may have crossed a slice boundary (sunrise, day, sunset,
@@ -1574,13 +1591,54 @@ private func primeRootLayer(_ rootLayer: CALayer, displayID: UInt32?, destSize: 
     }
 }
 
+/// The layer a Spanned window's prime is on in Fit (`applyPrime`).
+let primeLayerName = "aerial.prime"
+
+/// What a window was primed with: the root's contents, or in Spanned with
+/// Fit its prime layer's. Every reader of the prime asks here.
+func primeContents(of rootLayer: CALayer) -> Any? {
+    rootLayer.contents ?? rootLayer.sublayers?.first { $0.name == primeLayerName }?.contents
+}
+
+/// Take a window's prime away, wherever it is.
+private func clearPrime(of rootLayer: CALayer) {
+    rootLayer.contents = nil
+    rootLayer.sublayers?.first { $0.name == primeLayerName }?.removeFromSuperlayer()
+}
+
 /// Assign primed contents with geometry that matches what playback
 /// will show. In spanned mode the surface is the FULL video frame while
 /// this window shows only its slice — replicate the video layer's
 /// aspect-fill + slice via `contentsRect` (the historical full-frame
 /// prime was the visible "reframe jump" at spanned starts).
+///
+/// Spanned with Fit: the video is fitted into the canvas, with black
+/// beside it, and a slice of the root's own contents cannot show that.
+/// The prime is then a layer of its own under the video's, laid out as the
+/// video's layer is (the canvas frame, the aspect gravity), over the
+/// root's black. Sliced to fill, as before, the start filled every display
+/// and shrank to the fitted size at the first live frame (Magic Window
+/// Air's review, 2026-12-11). Laid out once, when made. Fill is unchanged.
 private func applyPrime(_ rootLayer: CALayer, contents: Any, pixelSize: CGSize?, displayID: UInt32?, destSize: CGSize,
                         playing: Set<String>? = nil) {
+    let primeLayer = rootLayer.sublayers?.first { $0.name == primeLayerName }
+    if PrefsDisplays.aspectMode == .fit, let frame = spannedLayerFrame(for: displayID, playing: playing) {
+        CATransaction.begin()
+        CATransaction.setDisableActions(true)
+        let layer = primeLayer ?? CALayer()
+        layer.name = primeLayerName
+        layer.frame = frame.sanitized("prime layer did=\(displayID ?? 0)")
+        layer.contentsGravity = contentsGravity(for: .fit)
+        layer.contents = contents
+        // The bottom sublayer: the video's layer and everything else stay above it.
+        if primeLayer == nil { rootLayer.insertSublayer(layer, at: 0) }
+        rootLayer.contents = nil
+        rootLayer.contentsRect = CGRect(x: 0, y: 0, width: 1, height: 1)
+        CATransaction.commit()
+        return
+    }
+    // A prime layer left from Fit (the Aspect setting changed between two primes).
+    primeLayer?.removeFromSuperlayer()
     rootLayer.contents = contents
     if let pixelSize, pixelSize.width > 0, pixelSize.height > 0,
        let frame = spannedLayerFrame(for: displayID, playing: playing),
@@ -1953,6 +2011,11 @@ private func installFileHooks(on renderer: VideoRenderer, rendererKey: String, p
     renderer.onVideoChanged = {
         scheduleVideoChangeStatusWrite()
         pushCurrentVideoToOverlays(rendererKey: rendererKey, reason: "video-change")
+        // The new video's first frame is on its way. A paused wallpaper's
+        // presenter looks once a second: the control change woke it, but a
+        // video that took longer to load than that wake lasts was swapped
+        // in up to a second late. On main, as `onFramesExpected` does it.
+        DispatchQueue.main.async { wakeContentsSwapPresenters() }
     }
 
     // A clock held for a rebuilt reader's first frames is starting: the
@@ -2573,7 +2636,7 @@ private func excludeSaverWindow(_ wallpaper: ActiveWallpaper, wid: String, playi
         swap.removeFromSuperlayer()
     }
     wallpaper.displayLayer.removeFromSuperlayer()   // variant A; a no-op for D's off-tree twin
-    wallpaper.rootLayer.contents = nil
+    clearPrime(of: wallpaper.rootLayer)
     wallpaper.rootLayer.backgroundColor = NSColor.black.cgColor
     CATransaction.commit()
     // No run loop on the handler queue: push the black tree out now
@@ -2624,10 +2687,15 @@ private func includeSaverWindow(_ wallpaper: ActiveWallpaper, wid: String, playi
     CATransaction.setDisableActions(true)
     wallpaper.rootLayer.backgroundColor = rootBackground(for: PrefsDisplays.aspectMode)
     primeRootLayer(wallpaper.rootLayer, displayID: state.displayID, destSize: state.lastDestination.size, playing: playing)
-    // Video is always the bottom sublayer (acquire adds it first; badge,
-    // overlay and fallback append above it).
+    // Video is the bottom sublayer (acquire adds it first; badge, overlay
+    // and fallback append above it), over the prime's own layer when the
+    // prime above made one (Spanned with Fit).
     let video: CALayer = wallpaper.contentsSwapLayer ?? wallpaper.displayLayer
-    wallpaper.rootLayer.insertSublayer(video, at: 0)
+    if let prime = wallpaper.rootLayer.sublayers?.first(where: { $0.name == primeLayerName }) {
+        wallpaper.rootLayer.insertSublayer(video, above: prime)
+    } else {
+        wallpaper.rootLayer.insertSublayer(video, at: 0)
+    }
     CATransaction.commit()
     reapplyGeometry(to: wallpaper)
     CATransaction.flush()

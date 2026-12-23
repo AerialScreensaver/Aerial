@@ -445,6 +445,12 @@ class ExtensionVideoLoader {
         }
         let isResume = decision.isResume
         let resumeTimestamp = decision.resumeTimestamp
+        // The saved time is the entry's at the cursor. A pop that hands out
+        // another video (the entry's file gone, or passed over by the time
+        // rule) starts it from the top.
+        let resumedEntry: String? = (isResume && !playlist.entries.isEmpty)
+            ? playlist.entries[((playlist.currentIndex % playlist.entries.count) + playlist.entries.count) % playlist.entries.count].videoId
+            : nil
         switch decision.path {
         case .cut:
             debugLog("ExtensionVideoLoader: cut → index \(playlist.currentIndex) (scope=\(scopeKey.prefix(8)))")
@@ -535,7 +541,18 @@ class ExtensionVideoLoader {
         // PRE-pop for its pipelined next reader, so `currentIndex` is
         // one ahead of the screen. The progress flush (`updateProgress`)
         // records the video actually presenting.
-        return (video: pop.video, shouldLoop: pop.shouldLoop, resumeTimestamp: resumeTimestamp, playDuration: playDuration)
+        let timestamp = Self.resumeTimestamp(resumeTimestamp, savedFor: resumedEntry, handedOut: pop.video.id)
+        if resumeTimestamp != nil, timestamp == nil {
+            debugLog("ExtensionVideoLoader: the saved time was another video's — \(pop.video.secondaryName) starts from the top (scope=\(scopeKey.prefix(8)))")
+        }
+        return (video: pop.video, shouldLoop: pop.shouldLoop, resumeTimestamp: timestamp, playDuration: playDuration)
+    }
+
+    /// A saved time goes with the video it was saved for: a resume that
+    /// hands out another video (the entry's file gone, or passed over by
+    /// the time rule) used to get the first one's time.
+    static func resumeTimestamp(_ saved: Double?, savedFor entry: String?, handedOut video: String) -> Double? {
+        entry == video ? saved : nil
     }
 
     /// Locked value-copy read (PersistedPlaylist is a struct — callers

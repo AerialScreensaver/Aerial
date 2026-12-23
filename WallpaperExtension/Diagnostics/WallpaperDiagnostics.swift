@@ -187,7 +187,7 @@ private func auditLayerGeometry() {
         // snapshot — the "background pane" that shows through wherever
         // a mis-scaled AVSBDL surface leaves the video layer transparent
         // (the beta3 overlap photo's second half).
-        lines.append("📐 #\(w.acquireSeq) wid=\(wid.prefix(8)) did=\(w.mirror.displayID.map(String.init) ?? "nil") saver=\(w.isScreenSaver) preview=\(w.isPreview) variant=\(w.experimentVariant) root=\(rectDesc(root.frame))@\(root.contentsScale) contents=\(root.contents == nil ? "nil" : "set") t=\(tDesc) subs=[\(subs)]")
+        lines.append("📐 #\(w.acquireSeq) wid=\(wid.prefix(8)) did=\(w.mirror.displayID.map(String.init) ?? "nil") saver=\(w.isScreenSaver) preview=\(w.isPreview) variant=\(w.experimentVariant) root=\(rectDesc(root.frame))@\(root.contentsScale) contents=\(primeContents(of: root) == nil ? "nil" : root.contents == nil ? "prime layer" : "set") t=\(tDesc) subs=[\(subs)]")
     }
     let signature = lines.joined(separator: "\n")
     guard signature != lastGeometryAuditSignature else { return }

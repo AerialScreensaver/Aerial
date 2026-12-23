@@ -1240,9 +1240,9 @@ struct CacheSettingsPanel: View {
         allowedNetworks = PrefsCache.allowedNetworks
         currentSSID = Cache.ssid
         locationAuth = LocationProvider.shared.authorizationStatus
-        // tmutil spawns are slow (isexcluded ~0.1 s, addexclusion ~11 s on a
-        // sparsebundle) — read the state off-main and set both values at
-        // once so the toggle's onChange stays quiet.
+        // Read off-main (the folder's own attribute, no tmutil: see
+        // `TimeMachine.isExcluded`) and set both values at once so the
+        // toggle's onChange stays quiet.
         Task.detached {
             let excluded = TimeMachine.isExcluded()
             await MainActor.run {

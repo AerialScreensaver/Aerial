@@ -84,8 +84,20 @@ final class VideoManager: NSObject {
         finishedCallbacks.append(callback)
     }
 
+    /// Whether each video was last queued as an automatic download, so a
+    /// retry (MD5, stale URL) keeps the origin of the attempt it replaces.
+    private var automaticOrigins = [String: Bool]()
+
+    func wasQueuedAutomatically(id: String) -> Bool {
+        stateLock.lock(); defer { stateLock.unlock() }
+        return automaticOrigins[id] ?? false
+    }
+
+    /// `automatic`: a cache fill by the coordinator (see
+    /// `VideoDownload.isAutomatic`). Anything the user asked for, or that
+    /// a selection needs to have something to play, is not.
     @discardableResult
-    func queueDownload(_ video: AerialVideo) -> VideoDownloadOperation {
+    func queueDownload(_ video: AerialVideo, automatic: Bool = false) -> VideoDownloadOperation {
         if stopAll {
             stopAll = false
         }
@@ -98,12 +110,19 @@ final class VideoManager: NSObject {
         let total: Int
         stateLock.lock()
         if let existing = operations[video.id], !existing.isCancelled, !existing.isFinished {
+            // Asked for by hand while a fill had it queued: it is the
+            // user's download now.
+            if !automatic {
+                automaticOrigins[video.id] = false
+                existing.markNotAutomatic()
+            }
             stateLock.unlock()
             debugLog("VideoManager: \(video.name) already queued — reusing the live download")
             return existing
         }
-        operation = VideoDownloadOperation(video: video, delegate: self)
+        operation = VideoDownloadOperation(video: video, delegate: self, isAutomatic: automatic)
         operations[video.id] = operation
+        automaticOrigins[video.id] = automatic
         queuedVideos.append(video.id)       // Our Internal List of queued videos
         totalQueued += 1                    // Increment our count
         completed = totalQueued - queuedVideos.count
@@ -201,10 +220,22 @@ final class VideoDownloadOperation: AsynchronousOperation, @unchecked Sendable {
     /// callbacks.
     private weak var manager: VideoManager?
 
-    init(video: AerialVideo, delegate: VideoManager) {
+    private let originLock = NSLock()
+    private var isAutomatic: Bool
+
+    init(video: AerialVideo, delegate: VideoManager, isAutomatic: Bool = false) {
         debugLog("Video queued \(video.name)")
         self.video = video
         self.manager = delegate
+        self.isAutomatic = isAutomatic
+    }
+
+    /// The user asked for this video while it was queued as a fill.
+    func markNotAutomatic() {
+        originLock.lock()
+        isAutomatic = false
+        originLock.unlock()
+        DispatchQueue.main.async { self.download?.isAutomatic = false }
     }
 
     override func main() {
@@ -223,7 +254,10 @@ final class VideoDownloadOperation: AsynchronousOperation, @unchecked Sendable {
             // Cancelled between the queue starting us and this hop:
             // `cancel()` already reported the failure, don't start.
             guard !self.isCancelled else { return }
-            self.download = VideoDownload(video: self.video, delegate: self)
+            self.originLock.lock()
+            let automatic = self.isAutomatic
+            self.originLock.unlock()
+            self.download = VideoDownload(video: self.video, delegate: self, isAutomatic: automatic)
             self.download!.startDownload()
         }
     }

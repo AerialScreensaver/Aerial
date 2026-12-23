@@ -247,6 +247,12 @@ extension PersistedPlaylist {
             entries.shuffle()
             attempts += 1
         }
+        // Nine unlucky shuffles in a row are rare, not impossible: then an
+        // entry of another video, picked at random, takes the first place.
+        if entries.count > 1, entries.first?.videoId == lastEntry?.videoId,
+           let other = entries.indices.filter({ entries[$0].videoId != lastEntry?.videoId }).randomElement() {
+            entries.swapAt(0, other)
+        }
     }
 
     /// Index of the entry playing `id`, searching BACKWARDS (wrapping)

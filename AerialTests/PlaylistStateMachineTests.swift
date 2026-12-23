@@ -529,6 +529,11 @@ struct DownloadBookkeepingTests {
         #expect(CriticalDownloadRule.failureBackoff(error: VideoDownload.renditionChangedErrorMessage) == nil)
     }
 
+    @Test("A download discarded at the cache limit backs off critical picks")
+    func cacheLimitBackoff() {
+        #expect(CriticalDownloadRule.failureBackoff(error: VideoDownload.cacheLimitErrorMessage) == CriticalDownloadRule.transientBackoff)
+    }
+
     @Test("A file the server refuses backs off for hours; anything else for minutes")
     func backoffLengths() {
         let prefix = VideoDownload.httpErrorMessagePrefix
@@ -576,7 +581,7 @@ struct PlaylistProgressPositionTests {
     private func makePlaylist(ids: [String], currentIndex: Int = 0) -> PersistedPlaylist {
         let entries = ids.map { PlaylistEntry(videoId: $0, videoName: $0, secondaryName: "", duration: nil) }
         return PersistedPlaylist(entries: entries, currentIndex: currentIndex, playbackTimestamp: nil,
-                                 filterMode: 0, filterStrings: [], generatedAt: Date(), cycleMode: .shuffle)
+                                 filterMode: 0, filterStrings: [], generatedAt: Date(timeIntervalSinceNow: -60), cycleMode: .shuffle)
     }
 
     private func progress(index: Int, videoId: String?, timestamp: Double? = 50.4) -> PlaylistProgress {
@@ -843,6 +848,35 @@ struct SavedPictureRuleTests {
         let unknown = ledger.take()
         ledger.wrote(unknown, display: 1, identity: nil)
         #expect(!ledger.isOnDisk("a@12.30", display: 1))
+    }
+
+    /// Frame A on disk, frame B still encoding, and a last save that finds
+    /// A on screen again: its skip is the display's latest, so B is not
+    /// written after it.
+    @Test("a save skipped for the frame on disk takes its place in the order")
+    func skippedSaveTakesItsPlace() {
+        var ledger = SavedPictureRule.Ledger()
+        ledger.wrote(ledger.take(), display: 1, identity: "a@12.30")
+        let encodingB = ledger.take()
+        let otherDisplay = ledger.take()
+        let lastA = ledger.take()
+        let skipped = ledger.skipsSave(of: "a@12.30", numbered: lastA, display: 1)
+        #expect(skipped)
+        #expect(!ledger.mayWrite(encodingB, display: 1), "the older encode is dropped")
+        #expect(ledger.mayWrite(otherDisplay, display: 2), "another display's save is not")
+        #expect(ledger.isOnDisk("a@12.30", display: 1))
+        let later = ledger.take()
+        let skippedLater = ledger.skipsSave(of: "b@1.00", numbered: later, display: 1)
+        #expect(!skippedLater)
+        #expect(ledger.mayWrite(later, display: 1), "a save that is not skipped keeps its turn")
+    }
+
+    @Test("a saved time goes only with the video it was saved for")
+    func aSavedTimeStaysWithItsVideo() {
+        #expect(ExtensionVideoLoader.resumeTimestamp(42, savedFor: "a", handedOut: "a") == 42)
+        #expect(ExtensionVideoLoader.resumeTimestamp(42, savedFor: "a", handedOut: "b") == nil)
+        #expect(ExtensionVideoLoader.resumeTimestamp(42, savedFor: nil, handedOut: "a") == nil)
+        #expect(ExtensionVideoLoader.resumeTimestamp(nil, savedFor: "a", handedOut: "a") == nil)
     }
 
     @Test("the same frame is the same picture; the next frame of a 30 FPS video is another")
