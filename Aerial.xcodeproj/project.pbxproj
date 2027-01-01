@@ -1799,6 +1799,7 @@
 				en,
 				Base,
 				fr,
+				ko,
 				"zh-Hans",
 			);
 			mainGroup = 03CE4F4C24CB0CA700494D32;
